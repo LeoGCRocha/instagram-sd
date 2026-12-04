@@ -1,0 +1,69 @@
+name: instagram-sd
+
+services:
+  floci:
+    image: floci/floci:latest
+    environment:
+      FLOCI_AUTH_VALIDATE_SIGNATURES: "true"
+    ports:
+      - "4566:4566"
+
+  aws-bootstrap:
+    image: amazon/aws-cli:latest
+    depends_on:
+      - floci
+    restart: "no"
+    environment:
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    volumes:
+      - ./infra/bootstrap-aws.sh:/bootstrap-aws.sh:ro
+    entrypoint: ["/bin/sh", "/bootstrap-aws.sh"]
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: instagram
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-instagram}
+      POSTGRES_DB: instagram
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U instagram -d instagram"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_USER: instagram
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-instagram}
+      DB_NAME: instagram
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: 1000
+      DEFAULT_POOL_SIZE: 20
+    ports:
+      - "6432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

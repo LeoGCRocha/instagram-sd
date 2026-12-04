@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Instagram.Domain\Instagram.Domain.csproj" />
+  </ItemGroup>
+</Project>
