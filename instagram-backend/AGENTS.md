@@ -60,6 +60,15 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 - Enforce upload size and content type in `PhotoWorker` after the event, and verify them on real AWS; emulators do not prove those limits.
 - S3 event keys arrive URL-encoded; decode before use.
 
+## Persistence
+
+- EF Core 10 (Npgsql provider) with snake_case naming; entity configs live in `Infrastructure/Persistence/Configurations`. Keep package versions on the 10.x line (11.x targets net11).
+- Migrations: `dotnet tool run dotnet-ef migrations add <Name> --project src/Instagram.Infrastructure --startup-project src/Instagram.Infrastructure --output-dir Persistence/Migrations`. They connect straight to Postgres (`localhost:5432`, override with `INSTAGRAM_MIGRATIONS_CONNECTION`), never through PgBouncer.
+- The app connects through PgBouncer (`localhost:6432`, transaction pooling): set `No Reset On Close=true` on the connection string. PgBouncer 1.24+ tracks protocol-level prepared statements, so `Max Auto Prepare` is allowed once a benchmark shows a gain.
+- Keep session state out of the app connection: no session-level `SET`, advisory locks, or `LISTEN`.
+- One `NpgsqlDataSource` is shared by EF and by Dapper; the hot keyset feed query uses Dapper, everything else EF.
+- Write status changes with a conditional `ExecuteUpdateAsync` (`WHERE status = 'Pending'`), never load-modify-save.
+
 ## Working agreements
 
 - Before using a library API, check current docs (Context7).

@@ -14,4 +14,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Instagram.Infrastructure\Instagram.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>

@@ -85,4 +85,11 @@ public sealed class Photo
         FailureReason = reason.Trim();
         return true;
     }
+
+    /// <summary>Set the photo status based in the invariants.</summary>
+    public void SetStatus(PhotoStatus status)
+    {
+        // @claude add some invariations
+        Status = status;
+    }
 }
