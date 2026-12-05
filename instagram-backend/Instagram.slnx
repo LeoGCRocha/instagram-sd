@@ -8,6 +8,7 @@
     <Project Path="src/Instagram.PhotoWorker/Instagram.PhotoWorker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Instagram.Domain.Tests/Instagram.Domain.Tests.csproj" />
     <Project Path="tests/Instagram.IntegrationTests/Instagram.IntegrationTests.csproj" />
   </Folder>
 </Solution>
