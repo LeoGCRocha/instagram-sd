@@ -19,5 +19,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Instagram.Infrastructure\Instagram.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Instagram.PhotoWorker\Instagram.PhotoWorker.csproj" />
+    <ProjectReference Include="..\..\src\Instagram.FeedWorker\Instagram.FeedWorker.csproj" />
   </ItemGroup>
 </Project>

@@ -84,6 +84,8 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 
 - `docker compose up -d` starts floci, Postgres, PgBouncer, and Redis, and the `aws-bootstrap` job recreates the bucket and queues (floci keeps no state across restarts).
 - `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.PhotoWorker` runs the worker. Its settings (`ConnectionStrings:Postgres` through PgBouncer, `Aws:ServiceUrl`, `Sqs:PhotoUploadedQueueUrl`, `Sqs:FeedAggregatorQueueUrl`) live in `appsettings.Development.json`. Without `Aws:ServiceUrl` the SQS client uses the default AWS credentials chain.
+- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.FeedWorker` runs the feed aggregator: it reads `PhotoUploaded` from the feed-aggregator queue and, through `FanOutToFollowers`, pages the owner's followers (keyset on `follower_id`, 1000 per page) and writes the photo into every feed that already exists in Redis. Its settings add `ConnectionStrings:Redis` (`localhost:6379`). The famous branch is not implemented yet: every account fans out as if it were normal.
+- Stop a background worker by PID (`pgrep -f "[I]nstagram.FeedWorker"`). A pattern without the bracket trick also matches the shell running `pkill`.
 - No API exists yet, so an end-to-end check seeds a `Pending` photo with SQL, uploads an object of exactly `size_bytes` to `photos/{ownerId}/{photoId}`, and reads the feed-aggregator queue.
 
 ## Working agreements

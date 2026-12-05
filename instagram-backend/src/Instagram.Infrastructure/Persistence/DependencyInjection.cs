@@ -1,7 +1,9 @@
+using Instagram.Application.Feeds;
 using Instagram.Application.Photos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace Instagram.Infrastructure.Persistence;
@@ -14,6 +16,8 @@ public static class DependencyInjection
     /// </param>
     public static IServiceCollection AddPersistence(this IServiceCollection services, string connectionString)
     {
+        services.TryAddSingleton(TimeProvider.System); // PhotoRepository and OutboxStore need a clock
+
         // One data source shared by EF now and by Dapper (keyset feed query) later.
         services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString).Build());
 
@@ -27,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<InstagramDbContext>>().CreateDbContext());
 
         services.AddSingleton<IPhotoRepository, PhotoRepository>();
+        services.AddSingleton<IFollowerReader, FollowerReader>();
 
         return services;
     }
