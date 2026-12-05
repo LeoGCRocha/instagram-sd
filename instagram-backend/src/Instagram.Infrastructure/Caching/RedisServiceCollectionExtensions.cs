@@ -1,3 +1,4 @@
+using Instagram.Application.Feeds;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -23,6 +24,8 @@ public static class RedisServiceCollectionExtensions
 
             return ConnectionMultiplexer.Connect(options);
         });
+
+        services.AddSingleton<IFeedWindows, RedisFeedWindows>();
 
         return services;
     }

@@ -19,38 +19,32 @@ public sealed class PhotoRepository(IDbContextFactory<InstagramDbContext> contex
         return await db.Photos.AsNoTracking().FirstOrDefaultAsync(p => p.ObjectKey == objectKey, cancellationToken);
     }
 
-    // The status guard lives in the WHERE clause, so the check and the write are one atomic statement.
     public async Task<bool> TryMarkUploadedAsync(
         Guid photoId, DateTimeOffset uploadedAt, PhotoUploaded announcement, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(announcement);
 
-        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        // Single atomic update can be used to avoid round-trips and race conditions
-        var rows = await db.Photos
-            .Where(p => p.Id == photoId && p.Status == PhotoStatus.Pending)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(p => p.Status, PhotoStatus.Uploaded)
-                    .SetProperty(p => p.UploadedAt, uploadedAt),
-                cancellationToken);
-
-        if (rows != 1)
-        {
-            return false; // someone else confirmed it: leaving the scope rolls back, so no second event exists
-        }
-
-        // Same transaction: the photo and its announcement commit together or not at all.
-        db.OutboxMessages.Add(OutboxMessage.Create(
+        var message = OutboxMessage.Create(
             OutboxMessageTypes.PhotoUploaded,
             JsonSerializer.Serialize(announcement, PhotoUploadedJsonContext.Default.PhotoUploaded),
-            time.GetUtcNow()));
-        await db.SaveChangesAsync(cancellationToken);
+            time.GetUtcNow());
 
-        await transaction.CommitAsync(cancellationToken);
-        return true;
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        var rows = await db.Database.ExecuteSqlAsync(
+            $"""
+            WITH confirmed AS (
+                UPDATE photos
+                SET status = {nameof(PhotoStatus.Uploaded)}, uploaded_at = {uploadedAt}
+                WHERE id = {photoId} AND status = {nameof(PhotoStatus.Pending)}
+                RETURNING id
+            )
+            INSERT INTO outbox_messages (id, type, payload, created_at)
+            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+            FROM confirmed
+            """,
+            cancellationToken);
+
+        return rows == 1;
     }
 
     public async Task<bool> TryMarkFailedAsync(Guid photoId, string reason, CancellationToken cancellationToken)

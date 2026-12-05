@@ -1,5 +1,6 @@
 using Instagram.Application.Photos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -20,7 +21,8 @@ public static class DependencyInjection
         // the scoped registration below serves request-scoped code such as the API.
         services.AddPooledDbContextFactory<InstagramDbContext>((sp, options) => options
             .UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>())
-            .UseSnakeCaseNamingConvention());
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(sp.GetServices<IInterceptor>())); // any registered interceptor (telemetry, tests)
 
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<InstagramDbContext>>().CreateDbContext());
 

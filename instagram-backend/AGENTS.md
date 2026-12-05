@@ -76,6 +76,8 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 - Redis stays plain (local container `localhost:6379`; ElastiCache-compatible in AWS). Register with `AddRedis(connectionString)`: one shared `IConnectionMultiplexer` with `AbortOnConnectFail=false`; take `GetDatabase()` per use.
 - Build every key through `RedisKeys` (`Infrastructure/Caching`). Stay clear of commands managed services restrict (for example `CONFIG`).
 - Redis holds derived, rebuildable data (feeds, famous caches); Postgres is the source of truth.
+- Feeds and famous windows are bounded "newest N" sorted sets (`IFeedWindows`): member = photo id, score = `FeedOrdering.ScoreOf(createdAt)` (microseconds since the epoch, one-to-one with the Postgres keyset `(created_at, id)`). Writes are guarded by one Lua script: if the key does not exist nothing is written. A write must never create a window, because a one-photo window looks complete. Windows are created only by a rebuild from Postgres, and "inactive user" means "no feed key". Writes never touch the TTL; reads refresh it. Keep write batches to about a thousand keys.
+- Script calls use `ScriptEvaluateRespAsync` (the recommended API; the script is cached and re-sent only on a NOSCRIPT retry) inside an `IBatch`, and the caller disposes the leased results. The script replies nil when it skips, so `IsNull` means "window absent".
 - Tests use `Testcontainers.Redis` (`RedisFixture`), not mocks. Keep every Testcontainers module on one version: `Floci.Testcontainers.Aws` 1.1.0 needs core 4.16.0, and a 4.17.0 module breaks it with `MissingMethodException`.
 
 ## Running locally

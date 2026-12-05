@@ -48,5 +48,7 @@ public sealed class RedisScaffoldTests : IClassFixture<RedisFixture>
         Assert.Equal($"famousFlag:{id}", RedisKeys.FamousFlag(id));
         Assert.Equal(50, RedisKeys.FeedMaxLength);
         Assert.Equal(TimeSpan.FromHours(24), RedisKeys.FamousPostsTtl);
+        Assert.Equal(TimeSpan.FromDays(1), RedisKeys.FamousFlagTtl);
+        Assert.Equal(50, RedisKeys.FamousPostsMaxLength);
     }
 }

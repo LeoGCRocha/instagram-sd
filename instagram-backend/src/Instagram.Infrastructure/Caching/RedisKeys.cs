@@ -9,6 +9,15 @@ public static class RedisKeys
     /// <summary>Newest photos kept per precomputed feed (ZSET trimmed with ZREMRANGEBYRANK).</summary>
     public const int FeedMaxLength = 50;
 
+    /// <summary>Newest photos kept per famous-account window.</summary>
+    public const int FamousPostsMaxLength = 50;
+
+    /// <summary>
+    /// Lifetime of the famous flag. A safety net: the flag is meant to be recomputed from follow events,
+    /// and this expiry repairs it if an event is ever lost.
+    /// </summary>
+    public static readonly TimeSpan FamousFlagTtl = TimeSpan.FromDays(1);
+
     /// <summary>Lifetime of a famous account's cached recent posts; refilled by a single flight.</summary>
     public static readonly TimeSpan FamousPostsTtl = TimeSpan.FromHours(24);
 
