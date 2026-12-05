@@ -1,6 +1,7 @@
 using Instagram.Application;
 using Instagram.Infrastructure.Aws;
 using Instagram.Infrastructure.Messaging;
+using Instagram.Infrastructure.Messaging.Outbox;
 using Instagram.Infrastructure.Persistence;
 using Instagram.PhotoWorker.Messaging;
 
@@ -15,7 +16,13 @@ builder.Services
         ?? throw new InvalidOperationException("Missing connection string 'Postgres'."))
     .AddApplication()
     .AddSqsClient(configuration)
-    .AddPhotoUploadedPublisher(Required("Sqs:FeedAggregatorQueueUrl"));
+    .AddOutboxRelay(new OutboxRelayOptions
+    {
+        QueueUrlsByType = new Dictionary<string, string>
+        {
+            [OutboxMessageTypes.PhotoUploaded] = Required("Sqs:FeedAggregatorQueueUrl"),
+        },
+    });
 
 builder.Services.AddSingleton(new SqsConsumerOptions { QueueUrl = Required("Sqs:PhotoUploadedQueueUrl") });
 builder.Services.AddHostedService<PhotoUploadWorkerConsumer>();

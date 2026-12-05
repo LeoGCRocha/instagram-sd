@@ -5,11 +5,13 @@ using Instagram.Application;
 using Instagram.Application.Photos;
 using Instagram.Domain;
 using Instagram.Infrastructure.Messaging;
+using Instagram.Infrastructure.Messaging.Outbox;
 using Instagram.Infrastructure.Persistence;
 using Instagram.IntegrationTests.Aws;
 using Instagram.PhotoWorker.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Instagram.IntegrationTests.Photos;
@@ -23,6 +25,7 @@ public sealed class PhotoUploadConsumerTests : IClassFixture<FlociFixture>, ICla
     private readonly PostgresFixture _postgres;
     private ServiceProvider _services = null!;
     private PhotoUploadWorkerConsumer? _consumer;
+    private OutboxRelay? _relay;
     private string _queueUrl = null!;
     private string _dlqUrl = null!;
     private string _feedUrl = null!;
@@ -49,10 +52,15 @@ public sealed class PhotoUploadConsumerTests : IClassFixture<FlociFixture>, ICla
         _feedUrl = (await _aws.Sqs.CreateQueueAsync($"feed-aggregator-{suffix}")).QueueUrl;
 
         _services = new ServiceCollection()
+            .AddLogging()
             .AddSingleton(_aws.Sqs)
             .AddPersistence(_postgres.ConnectionString)
             .AddApplication()
-            .AddPhotoUploadedPublisher(_feedUrl)
+            .AddOutboxRelay(new OutboxRelayOptions
+            {
+                QueueUrlsByType = new Dictionary<string, string> { [OutboxMessageTypes.PhotoUploaded] = _feedUrl },
+                PollInterval = TimeSpan.FromMilliseconds(100),
+            })
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
         _consumer = new PhotoUploadWorkerConsumer(
@@ -61,6 +69,10 @@ public sealed class PhotoUploadConsumerTests : IClassFixture<FlociFixture>, ICla
             NullLogger<PhotoUploadWorkerConsumer>.Instance,
             _services.GetRequiredService<IConfirmPhotoUpload>());
         await _consumer.StartAsync(CancellationToken.None);
+
+        // The relay is what moves the recorded PhotoUploaded events to the feed-aggregator queue.
+        _relay = _services.GetServices<IHostedService>().OfType<OutboxRelay>().Single();
+        await _relay.StartAsync(CancellationToken.None);
     }
 
     public async Task DisposeAsync()
@@ -70,10 +82,19 @@ public sealed class PhotoUploadConsumerTests : IClassFixture<FlociFixture>, ICla
             await _consumer.StopAsync(CancellationToken.None);
         }
 
+        if (_relay is not null)
+        {
+            await _relay.StopAsync(CancellationToken.None);
+        }
+
         await _services.DisposeAsync();
     }
 
-    public void Dispose() => _consumer?.Dispose();
+    public void Dispose()
+    {
+        _consumer?.Dispose();
+        _relay?.Dispose();
+    }
 
     [Fact]
     public async Task S3_event_for_a_matching_upload_confirms_the_photo_and_acks_the_message()

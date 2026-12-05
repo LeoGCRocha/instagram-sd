@@ -3,13 +3,13 @@ using Instagram.Domain;
 namespace Instagram.Application.Photos;
 
 /// <summary>
-/// Applies an S3 "object created" event to its photo and announces the result. The rules live in the
-/// domain (<see cref="Photo.EvaluateUpload"/>); this class loads the photo, persists the verdict as one
-/// conditional update, and publishes <see cref="PhotoUploaded"/>.
+/// Applies an S3 "object created" event to its photo. The rules live in the domain
+/// (<see cref="Photo.EvaluateUpload"/>); this class loads the photo and persists the verdict as one
+/// conditional update. Confirming also records <see cref="PhotoUploaded"/> in the same transaction (outbox),
+/// and a relay publishes it later, so no crash can separate the confirmation from its announcement.
 /// Stateless, so one instance is shared by every concurrent handler.
 /// </summary>
-public sealed class ConfirmPhotoUpload(IPhotoRepository photos, IPhotoUploadedPublisher publisher, TimeProvider time)
-    : IConfirmPhotoUpload
+public sealed class ConfirmPhotoUpload(IPhotoRepository photos, TimeProvider time) : IConfirmPhotoUpload
 {
     public async Task<ConfirmUploadOutcome> ExecuteAsync(
         string objectKey, long uploadedSizeBytes, CancellationToken cancellationToken)
@@ -27,16 +27,14 @@ public sealed class ConfirmPhotoUpload(IPhotoRepository photos, IPhotoUploadedPu
         switch (verdict.Kind)
         {
             case UploadVerdictKind.Confirm:
-                // False means a concurrent worker or a redelivery won the race: same result, no double work.
-                var confirmed = await photos.TryMarkUploadedAsync(photo.Id, time.GetUtcNow(), cancellationToken);
-                await PublishAsync(photo, cancellationToken);
-                return confirmed ? ConfirmUploadOutcome.Confirmed : ConfirmUploadOutcome.AlreadyConfirmed;
+                // False means a concurrent worker or a redelivery won the race. The winner recorded the event.
+                var announcement = new PhotoUploaded(photo.Id, photo.OwnerId, photo.CreatedAt);
+                return await photos.TryMarkUploadedAsync(photo.Id, time.GetUtcNow(), announcement, cancellationToken)
+                    ? ConfirmUploadOutcome.Confirmed
+                    : ConfirmUploadOutcome.AlreadyConfirmed;
 
             case UploadVerdictKind.AlreadyConfirmed:
-                // Publish again on purpose: the attempt that confirmed the photo may have died before publishing.
-                // The event is idempotent downstream, so a duplicate is harmless and a lost event is not.
-                await PublishAsync(photo, cancellationToken);
-                return ConfirmUploadOutcome.AlreadyConfirmed;
+                return ConfirmUploadOutcome.AlreadyConfirmed; // the confirming call already recorded the event
 
             case UploadVerdictKind.Reject:
                 await photos.TryMarkFailedAsync(photo.Id, verdict.Reason!, cancellationToken);
@@ -46,7 +44,4 @@ public sealed class ConfirmPhotoUpload(IPhotoRepository photos, IPhotoUploadedPu
                 return ConfirmUploadOutcome.Rejected;
         }
     }
-
-    private Task PublishAsync(Photo photo, CancellationToken cancellationToken) =>
-        publisher.PublishAsync(new PhotoUploaded(photo.Id, photo.OwnerId, photo.CreatedAt), cancellationToken);
 }
