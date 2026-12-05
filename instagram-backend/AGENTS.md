@@ -49,6 +49,7 @@ Design for 10M users, 1M DAU, peak ~30 uploads/s and ~600 feed reads/s, ~2 TB/da
 - Redis keys: `feed:{userId}` (ZSET, newest 50, trimmed with `ZREMRANGEBYRANK`), `famousFollowing:{userId}` (SET), `famousPosts:{accountId}` (TTL 24h, single-flight refill), famous flag cache with TTL. Skip fan-out writes to inactive users; they read from Postgres.
 - Feed read: merge precomputed ids with famous posts, sort by id, return a cursor. Deep scroll uses keyset `(createdAt, id) < cursor` on Postgres.
 - Event name is `PhotoUploaded` (the Mermaid high-level diagram says `PhotoReady`; the sequence diagrams win).
+- `PhotoUploaded` is JSON `{photoId, ownerId, createdAt}` (`Application/Photos/PhotoUploaded`, serialized with `PhotoUploadedJsonContext`) on the feed-aggregator queue. `ConfirmPhotoUpload` publishes it for both Confirmed and AlreadyConfirmed, so a crash between the update and the publish is repaired by the redelivery. Duplicates are expected; consumers are idempotent. `PhotoWorker` only publishes: the famous-versus-normal decision belongs to the `FeedAggregatorWorker`.
 
 ## AWS emulation
 
@@ -76,9 +77,16 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 - Redis holds derived, rebuildable data (feeds, famous caches); Postgres is the source of truth.
 - Tests use `Testcontainers.Redis` (`RedisFixture`), not mocks. Keep every Testcontainers module on one version: `Floci.Testcontainers.Aws` 1.1.0 needs core 4.16.0, and a 4.17.0 module breaks it with `MissingMethodException`.
 
+## Running locally
+
+- `docker compose up -d` starts floci, Postgres, PgBouncer, and Redis, and the `aws-bootstrap` job recreates the bucket and queues (floci keeps no state across restarts).
+- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.PhotoWorker` runs the worker. Its settings (`ConnectionStrings:Postgres` through PgBouncer, `Aws:ServiceUrl`, `Sqs:PhotoUploadedQueueUrl`, `Sqs:FeedAggregatorQueueUrl`) live in `appsettings.Development.json`. Without `Aws:ServiceUrl` the SQS client uses the default AWS credentials chain.
+- No API exists yet, so an end-to-end check seeds a `Pending` photo with SQL, uploads an object of exactly `size_bytes` to `photos/{ownerId}/{photoId}`, and reads the feed-aggregator queue.
+
 ## Working agreements
 
 - Before using a library API, check current docs (Context7).
+- Depend on interfaces, not concrete classes: inject ports and use-case interfaces by constructor (`IConfirmPhotoUpload`, `IPhotoRepository`). Handlers never take `IServiceScopeFactory` or call `GetRequiredService`; background workers get singleton-safe services, with data access through `IDbContextFactory`.
 - Cover each owner-implemented path with a failing test first when asked to scaffold it.
 - Record non-obvious decisions as short ADRs in `docs/adr/`.
 - Report outcomes with evidence: command output for builds, tests, and benchmarks.

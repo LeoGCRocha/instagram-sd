@@ -87,6 +87,29 @@ public sealed class Photo
     }
 
     /// <summary>
+    /// Decides what an S3 "object created" event means for this photo, given the size S3 actually stored.
+    /// Pure: it reads the state and changes nothing, so the caller can persist the outcome as one conditional
+    /// update (WHERE status = 'Pending') instead of load-modify-save.
+    /// </summary>
+    public UploadVerdict EvaluateUpload(long uploadedSizeBytes)
+    {
+        switch (Status)
+        {
+            case PhotoStatus.Uploaded:
+                return new UploadVerdict(UploadVerdictKind.AlreadyConfirmed);
+            case PhotoStatus.Error:
+                return new UploadVerdict(UploadVerdictKind.AlreadyRejected);
+        }
+
+        // A pre-signed PUT lets the client send any size; the event carries the real stored size.
+        return uploadedSizeBytes == SizeBytes
+            ? new UploadVerdict(UploadVerdictKind.Confirm)
+            : new UploadVerdict(
+                UploadVerdictKind.Reject,
+                $"Uploaded size {uploadedSizeBytes} bytes differs from the declared {SizeBytes} bytes.");
+    }
+
+    /// <summary>
     /// Moves the photo to <paramref name="status"/>, enforcing the lifecycle invariants:
     /// <list type="bullet">
     /// <item>Pending is the start state and never a target.</item>

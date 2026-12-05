@@ -1,3 +1,4 @@
+using Instagram.Application.Photos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -15,9 +16,15 @@ public static class DependencyInjection
         // One data source shared by EF now and by Dapper (keyset feed query) later.
         services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString).Build());
 
-        services.AddDbContextPool<InstagramDbContext>((sp, options) => options
+        // The singleton factory serves background workers (each call gets its own short-lived context);
+        // the scoped registration below serves request-scoped code such as the API.
+        services.AddPooledDbContextFactory<InstagramDbContext>((sp, options) => options
             .UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>())
             .UseSnakeCaseNamingConvention());
+
+        services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<InstagramDbContext>>().CreateDbContext());
+
+        services.AddSingleton<IPhotoRepository, PhotoRepository>();
 
         return services;
     }
