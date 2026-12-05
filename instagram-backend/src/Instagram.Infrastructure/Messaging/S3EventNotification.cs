@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Instagram.Infrastructure.Messaging;
 
-// Message received from /FLOCI Payload/
+// Message received from /<S3> Payload/
 // {
 // "Records": [{
 //     "eventName": "ObjectCreated:Put",

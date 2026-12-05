@@ -69,6 +69,13 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 - One `NpgsqlDataSource` is shared by EF and by Dapper; the hot keyset feed query uses Dapper, everything else EF.
 - Write status changes with a conditional `ExecuteUpdateAsync` (`WHERE status = 'Pending'`), never load-modify-save.
 
+## Redis
+
+- Redis stays plain (local container `localhost:6379`; ElastiCache-compatible in AWS). Register with `AddRedis(connectionString)`: one shared `IConnectionMultiplexer` with `AbortOnConnectFail=false`; take `GetDatabase()` per use.
+- Build every key through `RedisKeys` (`Infrastructure/Caching`). Stay clear of commands managed services restrict (for example `CONFIG`).
+- Redis holds derived, rebuildable data (feeds, famous caches); Postgres is the source of truth.
+- Tests use `Testcontainers.Redis` (`RedisFixture`), not mocks. Keep every Testcontainers module on one version: `Floci.Testcontainers.Aws` 1.1.0 needs core 4.16.0, and a 4.17.0 module breaks it with `MissingMethodException`.
+
 ## Working agreements
 
 - Before using a library API, check current docs (Context7).

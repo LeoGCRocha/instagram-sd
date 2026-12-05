@@ -86,10 +86,43 @@ public sealed class Photo
         return true;
     }
 
-    /// <summary>Set the photo status based in the invariants.</summary>
-    public void SetStatus(PhotoStatus status)
+    /// <summary>
+    /// Moves the photo to <paramref name="status"/>, enforcing the lifecycle invariants:
+    /// <list type="bullet">
+    /// <item>Pending is the start state and never a target.</item>
+    /// <item>Pending moves to Uploaded or Error; both are terminal and cannot change afterwards.</item>
+    /// <item>Repeating the terminal state the photo is already in is a no-op, so replayed events are safe.</item>
+    /// <item>Uploaded stamps <see cref="UploadedAt"/>; Error needs a <paramref name="failureReason"/>.</item>
+    /// </list>
+    /// Prefer <see cref="MarkUploaded"/> and <see cref="MarkFailed"/> when the outcome is known at the call site.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The photo already reached a different terminal state.</exception>
+    public void SetStatus(PhotoStatus status, string? failureReason = null, TimeProvider? time = null)
     {
-        // @claude add some invariations
-        Status = status;
+        switch (status)
+        {
+            case PhotoStatus.Pending:
+                throw new ArgumentOutOfRangeException(nameof(status), status, "A photo cannot go back to Pending.");
+            case PhotoStatus.Uploaded or PhotoStatus.Error when status == Status:
+                return;
+            case PhotoStatus.Uploaded or PhotoStatus.Error:
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown photo status.");
+        }
+
+        if (Status != PhotoStatus.Pending)
+        {
+            throw new InvalidOperationException($"Photo {Id} is {Status}; a terminal status cannot change to {status}.");
+        }
+
+        if (status == PhotoStatus.Uploaded)
+        {
+            MarkUploaded(time ?? TimeProvider.System);
+        }
+        else
+        {
+            MarkFailed(failureReason!); // MarkFailed rejects null and blank reasons
+        }
     }
 }
