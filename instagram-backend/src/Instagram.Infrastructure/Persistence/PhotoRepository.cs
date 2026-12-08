@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Instagram.Application.Photos;
+using Instagram.Application.Photos.Upload;
 using Instagram.Domain;
 using Instagram.Infrastructure.Messaging;
 using Instagram.Infrastructure.Messaging.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Instagram.Infrastructure.Persistence;
 
@@ -63,5 +65,49 @@ public sealed class PhotoRepository(IDbContextFactory<InstagramDbContext> contex
                 cancellationToken);
 
         return rows == 1;
+    }
+
+    public async Task<CreatePendingResult> CreatePendingAsync(
+        Photo photo, PhotoUploadRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(photo);
+        ArgumentNullException.ThrowIfNull(request);
+
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+
+        try
+        {
+            var rows = await db.Database.SqlQuery<Guid>(
+                $"""
+                WITH req AS (
+                    INSERT INTO photo_upload_requests (owner_id, idempotency_key, photo_id, created_at)
+                    VALUES ({request.OwnerId}, {request.IdempotencyKey}, {photo.Id}, {request.CreatedAt})
+                    ON CONFLICT (owner_id, idempotency_key) DO NOTHING
+                    RETURNING photo_id
+                )
+                INSERT INTO photos (id, owner_id, title, description, object_key, content_type, size_bytes, status, created_at)
+                SELECT req.photo_id, {photo.OwnerId}, {photo.Title}, {photo.Description}, {photo.ObjectKey},
+                       {photo.ContentType}, {photo.SizeBytes}, {photo.Status.ToString()}, {photo.CreatedAt}
+                FROM req -- 0 rows when the key conflicted, so no photo is inserted
+                RETURNING id AS "Value"
+                """
+            ).ToListAsync(cancellationToken);
+
+            if (rows.Count == 1) // No conflicts
+                return new CreatePendingResult(CreatePendingStatus.Created, photo);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return new CreatePendingResult(CreatePendingStatus.OwnerNotFound, null);
+        }
+
+        // Lost the race, conflict has happened
+        var winner = await db.Set<PhotoUploadRequest>()
+            .Where(r => r.OwnerId == request.OwnerId && r.IdempotencyKey == request.IdempotencyKey)
+            .Join(db.Photos, r => r.PhotoId, p => p.Id, (_, p) => p)
+            .AsNoTracking()
+            .SingleAsync(cancellationToken);
+
+        return new CreatePendingResult(CreatePendingStatus.KeyAlreadyUsed, winner);
     }
 }

@@ -1,3 +1,4 @@
+using Instagram.Application.Photos.Upload;
 using Instagram.Domain;
 
 namespace Instagram.Application.Photos;
@@ -17,4 +18,12 @@ public interface IPhotoRepository
 
     /// <summary>Pending to Error with a reason, same conditional semantics (no event is recorded).</summary>
     Task<bool> TryMarkFailedAsync(Guid photoId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Persists a new Pending <paramref name="photo"/> together with its idempotency <paramref name="request"/>.
+    /// The unique (owner_id, idempotency_key) row is the arbiter when identical requests race: exactly one call returns
+    /// <see cref="CreatePendingStatus.Created"/>; every other one returns <see cref="CreatePendingStatus.KeyAlreadyUsed"/>
+    /// with the winner's photo and leaves NO extra photo row behind.
+    /// </summary>
+    Task<CreatePendingResult> CreatePendingAsync(Photo photo, PhotoUploadRequest request, CancellationToken cancellationToken);
 }

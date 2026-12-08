@@ -1,5 +1,6 @@
 using Instagram.Application.Feeds;
 using Instagram.Application.Photos;
+using Instagram.Application.Photos.Upload;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -26,6 +27,17 @@ public static class ApplicationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IFanOutToFollowers, FanOutToFollowers>();
+
+        return services;
+    }
+
+    /// <summary>Registers <c>POST /photos</c>. Needs persistence and an <see cref="IUploadUrlSigner"/> from the host.</summary>
+    public static IServiceCollection AddPhotoUploadRequests(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IRequestPhotoUpload, RequestPhotoUpload>();
 
         return services;
     }

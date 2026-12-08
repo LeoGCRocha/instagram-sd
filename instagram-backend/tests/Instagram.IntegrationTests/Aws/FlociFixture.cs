@@ -14,6 +14,8 @@ public sealed class FlociFixture : IAsyncLifetime
 
     public IAmazonS3 S3 { get; private set; } = null!;
     public IAmazonSQS Sqs { get; private set; } = null!;
+    public string Endpoint => _floci.GetEndpoint();
+    public string Region => _floci.Region;
 
     public async Task InitializeAsync()
     {
