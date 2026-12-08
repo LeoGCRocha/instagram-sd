@@ -1,6 +1,6 @@
 # TODO
 
-Last updated: 2026-12-05. Read `AGENTS.md` first: it holds the rules, the design decisions and how to run things.
+Last updated: 2026-12-08. Read `AGENTS.md` first: it holds the rules, the design decisions and how to run things.
 
 ## Where we are
 
@@ -16,23 +16,21 @@ S3 upload ─▶ photo-uploaded queue ─▶ PhotoWorker: ConfirmPhotoUpload
                                                               (follower pages ─▶ guarded Redis writes)
 ```
 
-Last test run: 26 domain tests and 48 integration tests, all passing. Build has 0 warnings (warnings are errors).
+Last test run: 26 domain tests and 66 integration tests, all passing. Build has 0 warnings (warnings are errors).
 
-**What does NOT exist yet:** the entry and the exit of the system. There is no API, so photos, users and follows are
-seeded with SQL, and nothing reads a feed. Feeds are only created by a rebuild (step 2 below), so in real use the
+**What does NOT exist yet:** the exit of the system. `POST /photos` exists; users and follows are still seeded with SQL,
+and nothing reads a feed. Feeds are only created by a rebuild (step 2 below), so in real use the
 fan-out currently finds no feed to write to.
 
 ## Next steps (in order)
 
-### 1. `POST /photos` (owner implements; agent scaffolds ports and failing tests)
-- Request creates a `Pending` photo, returns `photoId` and a pre-signed PUT URL (short TTL).
-- Idempotency: the unique `(owner_id, idempotency_key)` row in `photo_upload_requests` is the arbiter when two identical
-  requests race. The loser must return the winner's photo and URL, not create another.
-- Pre-signed URL rules (see `AGENTS.md`, "AWS emulation"): build it with a client the browser can reach,
-  `ForcePathStyle`, `Protocol = Protocol.HTTP` locally, and keep `FLOCI_AUTH_VALIDATE_SIGNATURES=true`.
-- Decide how long the URL lives and whether to sign `Content-Type` / `Content-Length`.
-- Tests to write first: duplicate key returns the same photo; concurrent identical requests create one photo;
-  a different key creates a different photo; owner must exist.
+### 1. `POST /photos` — DONE (2026-12-08)
+- Idempotent insert in ONE statement: `photo_upload_requests` first (`ON CONFLICT DO NOTHING`), the photo only
+  `FROM req`, so a loser writes nothing; a second query fetches the winner. Unknown owner = FK violation `23503`.
+- Same key + different body -> 422; 201 on create, 200 on replay (URL re-signed every time, never stored).
+- `S3UploadUrlSigner`: SigV4 PUT, Content-Type signed, 10 min TTL, endpoint from `Aws:PublicServiceUrl`.
+- Identity is a temporary `X-User-Id` header (`PhotoEndpoints.CurrentUser`), replace when auth exists.
+- Not yet run by hand on the compose stack (curl POST -> PUT -> photo `Uploaded`).
 
 ### 2. Step 3c: feed rebuild and `GET /feed` (owner implements; agent scaffolds tests)
 - **Rebuild protocol** (closes a race, order matters): take a short single-flight lock (`SET NX PX`) ->
@@ -80,6 +78,7 @@ Several claims are reasoned or sampled once, not measured:
 - Metrics, traces and correlation ids across API -> SQS -> workers (required by `AGENTS.md`, not done).
 
 ## Small leftovers (any time)
+- Expire stuck `Pending` photos (client never uploaded) and delete old `photo_upload_requests` rows (`created_at` index).
 - Pin image versions in `docker-compose.yml` and the test fixtures (`floci`, `aws-cli`, `pgbouncer`, `redis`, `postgres`).
   Note `Floci.Testcontainers.Aws` 1.1.0 needs Testcontainers core 4.16.0; keep every Testcontainers module on 4.16.0.
 - Set a DLQ retention longer than the source queue in `infra/bootstrap-aws.sh` (expiry counts from the original enqueue time).
@@ -122,7 +121,7 @@ Several claims are reasoned or sampled once, not measured:
 ```bash
 cd instagram-backend
 docker compose up -d                 # floci, postgres, pgbouncer, redis, aws-bootstrap (recreates bucket and queues)
-dotnet build && dotnet test          # expect 0 warnings; 26 + 48 tests
+dotnet build && dotnet test          # expect 0 warnings; 26 + 66 tests
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.PhotoWorker
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.FeedWorker
 ```
