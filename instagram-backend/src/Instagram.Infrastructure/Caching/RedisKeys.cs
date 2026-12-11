@@ -21,6 +21,21 @@ public static class RedisKeys
     /// <summary>Lifetime of a famous account's cached recent posts; refilled by a single flight.</summary>
     public static readonly TimeSpan FamousPostsTtl = TimeSpan.FromHours(24);
 
+    /// <summary>Lifetime of a feed window; refreshed on read, never on write, so inactive users expire.</summary>
+    public static readonly TimeSpan FeedTtl = TimeSpan.FromDays(7);
+
+    /// <summary>Single-flight lock held while one caller rebuilds a feed (SET NX PX).</summary>
+    public static readonly TimeSpan FeedRebuildLockTtl = TimeSpan.FromSeconds(5);
+
+    /// <summary>"This user has no photos to show": a short negative marker so an empty feed does not hit Postgres on every read.</summary>
+    public static readonly TimeSpan FeedEmptyMarkerTtl = TimeSpan.FromSeconds(30);
+
+    /// <summary>Member placed in a feed while it is being rebuilt, so the key exists before the Postgres read.</summary>
+    public const string FeedRebuildSentinel = "rebuilding";
+
+    /// <summary>Lifetime of a cached photo body. Uploaded photos are effectively immutable, so there is nothing to invalidate yet.</summary>
+    public static readonly TimeSpan PhotoTtl = TimeSpan.FromHours(24);
+
     /// <summary>Precomputed feed of one user (ZSET).</summary>
     public static string Feed(Guid userId) => $"feed:{userId}";
 
@@ -32,4 +47,13 @@ public static class RedisKeys
 
     /// <summary>Cached answer to "is this account famous?" (cache with TTL).</summary>
     public static string FamousFlag(Guid accountId) => $"famousFlag:{accountId}";
+
+    /// <summary>Lock for rebuilding one user's feed (string, short TTL).</summary>
+    public static string FeedRebuildLock(Guid userId) => $"feedRebuildLock:{userId}";
+
+    /// <summary>Negative marker: the user's feed was rebuilt and is empty (string, short TTL).</summary>
+    public static string FeedEmpty(Guid userId) => $"feedEmpty:{userId}";
+
+    /// <summary>Cached body of one Uploaded photo (string, JSON; cache-aside with TTL).</summary>
+    public static string Photo(Guid photoId) => $"photo:{photoId}";
 }

@@ -33,6 +33,11 @@ fan-out currently finds no feed to write to.
 - Not yet run by hand on the compose stack (curl POST -> PUT -> photo `Uploaded`).
 
 ### 2. Step 3c: feed rebuild and `GET /feed` (owner implements; agent scaffolds tests)
+**Scaffold done (2026-12-11).** Endpoint, DI, ports and DTOs exist; the core is `NotImplementedException` with `TODO(owner)`:
+`Domain/FeedMerge.Page`, `Application/Feeds/GetFeed`, `Infrastructure/Caching/Redis{FeedWindowReader,FamousFollowingReader,FeedRebuilder}`,
+`Infrastructure/Persistence/FeedPhotoReader` (Dapper). Red tests: `FeedMergeTests`, `GetFeedTests`, `FeedRebuilderTests`,
+`GetFeedEndpointTests.A_valid_request...`. `FeedCursor` (opaque base64url of score:id) is implemented and tested.
+
 - **Rebuild protocol** (closes a race, order matters): take a short single-flight lock (`SET NX PX`) ->
   create the key with a sentinel member FIRST -> read the newest 50 from Postgres -> `ZADD` them (idempotent) ->
   drop the sentinel. A photo committed before the DB read is in the query; one committed after it fires an event whose

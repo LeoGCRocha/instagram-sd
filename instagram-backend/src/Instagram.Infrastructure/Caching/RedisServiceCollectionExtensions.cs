@@ -1,4 +1,6 @@
 using Instagram.Application.Feeds;
+using Instagram.Infrastructure.Persistence;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -26,6 +28,25 @@ public static class RedisServiceCollectionExtensions
         });
 
         services.AddSingleton<IFeedWindows, RedisFeedWindows>();
+        services.AddSingleton<IFeedWindowReader, RedisFeedWindowReader>();
+        services.AddSingleton<IFamousFollowingReader, RedisFamousFollowingReader>();
+        services.AddSingleton<IFeedRebuilder, RedisFeedRebuilder>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Puts a Redis cache-aside (<c>photo:{id}</c>) in front of the Postgres feed reader's photo bodies.
+    /// Call after <c>AddPersistence</c> and <c>AddRedis</c>: it replaces the <see cref="IFeedPhotoReader"/> registration.
+    /// </summary>
+    public static IServiceCollection AddFeedPhotoCache(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IFeedPhotoReader>(sp => new CachedFeedPhotoReader(
+            sp.GetRequiredService<FeedPhotoReader>(),
+            sp.GetRequiredService<IConnectionMultiplexer>(),
+            sp.GetRequiredService<ILogger<CachedFeedPhotoReader>>()));
 
         return services;
     }

@@ -64,7 +64,7 @@ public static class PhotoEndpoints
         };
     }
 
-    private static Guid? CurrentUser(HttpRequest http) =>
+    internal static Guid? CurrentUser(HttpRequest http) =>
         Guid.TryParse(http.Headers[UserIdHeader], out var id) && id != Guid.Empty ? id : null;
 
     private static ValidationProblem Invalid(string field, string message) =>

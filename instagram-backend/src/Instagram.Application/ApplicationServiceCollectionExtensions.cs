@@ -41,4 +41,17 @@ public static class ApplicationServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Registers <c>GET /feed</c>. Needs the feed ports from the host: <c>AddRedis</c> (window, famous-following
+    /// readers, rebuilder) and <c>AddPersistence</c> (<c>IFeedPhotoReader</c>).
+    /// </summary>
+    public static IServiceCollection AddFeedReads(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IGetFeed, GetFeed>();
+
+        return services;
+    }
 }

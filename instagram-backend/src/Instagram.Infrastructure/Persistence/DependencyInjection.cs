@@ -32,6 +32,8 @@ public static class DependencyInjection
 
         services.AddSingleton<IPhotoRepository, PhotoRepository>();
         services.AddSingleton<IFollowerReader, FollowerReader>();
+        services.AddSingleton<FeedPhotoReader>(); // concrete too, so the cache decorator can wrap it
+        services.AddSingleton<IFeedPhotoReader>(sp => sp.GetRequiredService<FeedPhotoReader>());
 
         return services;
     }
