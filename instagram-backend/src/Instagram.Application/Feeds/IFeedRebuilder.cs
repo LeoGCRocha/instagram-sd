@@ -3,7 +3,7 @@ namespace Instagram.Application.Feeds;
 /// <summary>
 /// Creates a user's feed window from Postgres (the only way a window comes to exist). Protocol, order matters:
 /// short single-flight lock (SET NX PX) -> create the key with a sentinel member FIRST -> read the newest 50 from the
-/// PRIMARY -> ZADD them (idempotent) -> drop the sentinel. See TODO.md "Rebuild protocol".
+/// PRIMARY -> ZADD them (idempotent) -> drop the sentinel.
 /// </summary>
 public interface IFeedRebuilder
 {

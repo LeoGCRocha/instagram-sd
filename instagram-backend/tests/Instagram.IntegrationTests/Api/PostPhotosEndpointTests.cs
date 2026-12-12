@@ -23,6 +23,7 @@ public sealed class PostPhotosEndpointTests : IClassFixture<PostgresFixture>, ID
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web => web
             .UseSetting("ConnectionStrings:Postgres", postgres.ConnectionString)
+            .UseSetting("ConnectionStrings:Redis", "localhost:6379") // required by the host; POST /photos never touches it (lazy connect)
             .UseSetting("Aws:PublicServiceUrl", "http://localhost:4566")
             .UseSetting("S3:Bucket", "instagram-photos"));
         _http = _factory.CreateClient();

@@ -1,6 +1,6 @@
 # TODO
 
-Last updated: 2026-12-08. Read `AGENTS.md` first: it holds the rules, the design decisions and how to run things.
+Last updated: 2026-12-12. Read `AGENTS.md` first: it holds the rules, the design decisions and how to run things.
 
 ## Where we are
 
@@ -16,11 +16,14 @@ S3 upload ─▶ photo-uploaded queue ─▶ PhotoWorker: ConfirmPhotoUpload
                                                               (follower pages ─▶ guarded Redis writes)
 ```
 
-Last test run: 26 domain tests and 66 integration tests, all passing. Build has 0 warnings (warnings are errors).
+Last test run (2026-12-12): 38 domain tests all passing; 84 integration tests, 80 passing. The 4 failures are in
+`S3UploadUrlSignerTests` and `S3ToSqsNotificationTests` (a 1-second expiry mismatch, and floci answering "bucket must be
+addressed using the specified endpoint"). No AWS or Messaging file was touched by the feed work; floci is not pinned
+(see leftovers). Build has 0 warnings (warnings are errors).
 
-**What does NOT exist yet:** the exit of the system. `POST /photos` exists; users and follows are still seeded with SQL,
-and nothing reads a feed. Feeds are only created by a rebuild (step 2 below), so in real use the
-fan-out currently finds no feed to write to.
+**What does NOT exist yet:** a way to get users and follows in. `POST /photos` and `GET /feed` exist, but users and
+follows are still seeded with SQL, and nothing writes `famousFollowing:{userId}` (steps 3 and 4). Feeds are created by a
+rebuild on the first read (`GET /feed` without a cursor), so fan-out only writes to users who have opened their feed.
 
 ## Next steps (in order)
 
@@ -32,26 +35,51 @@ fan-out currently finds no feed to write to.
 - Identity is a temporary `X-User-Id` header (`PhotoEndpoints.CurrentUser`), replace when auth exists.
 - Not yet run by hand on the compose stack (curl POST -> PUT -> photo `Uploaded`).
 
-### 2. Step 3c: feed rebuild and `GET /feed` (owner implements; agent scaffolds tests)
-**Scaffold done (2026-12-11).** Endpoint, DI, ports and DTOs exist; the core is `NotImplementedException` with `TODO(owner)`:
-`Domain/FeedMerge.Page`, `Application/Feeds/GetFeed`, `Infrastructure/Caching/Redis{FeedWindowReader,FamousFollowingReader,FeedRebuilder}`,
-`Infrastructure/Persistence/FeedPhotoReader` (Dapper). Red tests: `FeedMergeTests`, `GetFeedTests`, `FeedRebuilderTests`,
-`GetFeedEndpointTests.A_valid_request...`. `FeedCursor` (opaque base64url of score:id) is implemented and tested.
+### 2. Step 3c: feed rebuild and `GET /feed` — DONE (2026-12-12), measurements pending
+Read path (hot path: famousFollowing + personal window in 1 Redis round trip, famous windows pipelined in 1, photo bodies
+from the Redis photo cache with Postgres only for misses):
 
-- **Rebuild protocol** (closes a race, order matters): take a short single-flight lock (`SET NX PX`) ->
-  create the key with a sentinel member FIRST -> read the newest 50 from Postgres -> `ZADD` them (idempotent) ->
-  drop the sentinel. A photo committed before the DB read is in the query; one committed after it fires an event whose
-  guarded write finds the key already there.
-- **The rebuild must read the PRIMARY**, never a replica: the argument above needs it to see every earlier commit.
-- Feed key TTL: 7 days, refreshed on read, never on write (so writes cannot keep an inactive user's feed alive).
-- Cursor: `(score, member)` in Redis maps one to one onto `(created_at, id)` in Postgres. When the window is exhausted
-  (page asks for items older than the oldest kept and the window is full), fall back to the Postgres keyset query.
-- Famous accounts are merged at read time later (step 4). Keep the merge a separate, testable function.
-- Mind the empty case: a sorted set cannot be empty, so "user has no posts" looks like a miss. Needs a short-lived
-  negative marker so it does not hit Postgres on every read.
-- Hot read query is the one place meant for Dapper (shared `NpgsqlDataSource`); everything else stays EF.
-- Tests to write first: concurrent rebuild takes the lock once; photo confirmed during a rebuild is not lost
-  (the race test); TTL refreshed on read and not on write; cursor pagination across the Redis/Postgres boundary.
+```text
+GET /feed ─▶ GetFeed ─▶ IFamousFollowingReader (SMEMBERS) + IFeedWindowReader (ZSET page, ZCARD, empty marker, TTL refresh)
+                     ─▶ famous windows (one IBatch, 2 commands per account)
+                     ─▶ miss and no cursor: IFeedRebuilder (lock, sentinel, newest 50 from Postgres, drop sentinel)
+                     ─▶ FeedMerge.Page (pure) ─▶ window exhausted or cold: IFeedPhotoReader.GetPageAsync (Postgres keyset)
+                     ─▶ hydrate: CachedFeedPhotoReader (photo:{id}, GET per key in a batch) ─▶ FeedPhotoReader.GetItemsAsync
+```
+
+Decisions taken while building it:
+- **Rebuild protocol** (closes a race, order matters): short single-flight lock (`SET NX PX`, never released, it expires) ->
+  create the key with a sentinel member FIRST -> read the newest 50 from Postgres -> `ZADD` (idempotent) -> drop the sentinel
+  (on failure delete the key). A photo committed before the read is in the query; one committed after it fires an event
+  whose guarded write finds the key already there. The rebuild must read the PRIMARY, never a replica.
+- Only the top of the feed (no cursor) builds a window. A deep scroll with no window reads Postgres directly and creates nothing.
+- Empty feed: a ZSET cannot be empty, so the rebuild leaves no key and writes `feedEmpty:{userId}` for 30 s (negative marker).
+  Cost: a first photo can take up to 30 s to show for a user who was empty a moment ago.
+- Feed TTL 7 days, refreshed on read, never on write. Famous windows keep their own 24 h TTL; reading does not extend it.
+- Cursor: opaque base64url of `(score, photoId)`, `FeedCursor` in Domain. The same cursor drives the Redis windows and the
+  Postgres keyset `(created_at, id) < cursor` (strict `<`: newest first, and the cursor item was already shown).
+- `FeedMerge.Page` is pure and unit-tested (filter by cursor, dedupe by photo id, sort `(Score, PhotoId)` desc, take `limit`).
+- Page size: the use case asks every source for `limit + 1`; the extra entry tells whether anything older exists.
+- Deep pages use `FeedPhotoReader.GetPageAsync` with `CROSS JOIN LATERAL` (one short index seek per followed account, `LIMIT`
+  per account and at the end). A plain join reads the whole history of every followed account. Written up in the vault:
+  `Concepts/Keyset Pagination with LATERAL.md`. Two SQL strings (first page, next page), not `(:c IS NULL OR ...)`.
+- Photo bodies are cached cache-aside in Redis (`photo:{id}`, JSON, TTL 24 h) by `CachedFeedPhotoReader`, a decorator over
+  `IFeedPhotoReader` (`AddFeedPhotoCache()`); `GetFeed` does not know it exists. One `GET` per key in a batch (no `MGET`, so
+  every command touches one key). Redis failures degrade to Postgres. No negative entries.
+  This deviates from the design (the vault does not list `photo:{id}`): record it in the vault and an ADR.
+- Tests: `FeedMergeTests`, `FeedCursorTests`, `GetFeedTests`, `FeedRebuilderTests`, `GetFeedEndpointTests`,
+  `CachedFeedPhotoReaderTests` (real Postgres and Redis). `PostPhotosEndpointTests` now sets `ConnectionStrings:Redis`
+  because the API host requires it.
+
+Follow-ups for this step:
+- **Measure.** Run `EXPLAIN (ANALYZE, BUFFERS)` on `FirstPageSql` and `NextPageSql` with real volume (users following 10, 200,
+  5,000 accounts) and benchmark the hot path against ~600 reads/s. The plans checked so far were on an empty table.
+- **Famous fetch volume.** Every famous account contributes up to `limit + 1` entries, about 1.4 KB each; 100 accounts is
+  roughly 140 KB per read. Use the personal page's `limit`-th score as a lower bound for the famous reads, and cap the
+  famous accounts per read (enforced where `famousFollowing` is written).
+- **Cold famous window** (`Exists == false`) currently sends the whole page to Postgres. Replace with the single-flight refill (step 4).
+- **Read replica** for the deep keyset query only (never for the rebuild).
+- Run the endpoint by hand on the compose stack (`curl` with `X-User-Id`).
 
 ### 3. Follow and unfollow API, minimal user creation (agent)
 - Plain CRUD over `user_follows` (unique `(follower_id, following_id)`, no self-follow already enforced).
@@ -59,6 +87,11 @@ fan-out currently finds no feed to write to.
   like `TryMarkUploadedAsync`: change + outbox row in one statement.
 
 ### 4. Famous branch (together)
+- **Nothing writes `famousFollowing:{userId}` yet** (the read path only consumes it; tests seed it by hand). Follow/unfollow
+  and the flip to famous must maintain it, with a cap on how many famous accounts one user keeps (see the fetch volume note).
+- **Famous window refill** (`famousPosts:{id}`, TTL 24 h): single-flight rebuild from Postgres. Until then a cold window is
+  served from Postgres.
+- Follow/unfollow should also clear `feedEmpty:{userId}` so a new follow shows up before the 30 s marker expires.
 Decided: `famousFlag:{id}` has a **1-day TTL as a safety net**; the primary mechanism is event driven.
 - Follow/unfollow publishes a **trigger event** ("followers of X changed") through the same outbox.
   Never a delta: standard queues deliver duplicates and out of order, so the consumer **recomputes** from Postgres.
@@ -87,9 +120,14 @@ Several claims are reasoned or sampled once, not measured:
 - Pin image versions in `docker-compose.yml` and the test fixtures (`floci`, `aws-cli`, `pgbouncer`, `redis`, `postgres`).
   Note `Floci.Testcontainers.Aws` 1.1.0 needs Testcontainers core 4.16.0; keep every Testcontainers module on 4.16.0.
 - Set a DLQ retention longer than the source queue in `infra/bootstrap-aws.sh` (expiry counts from the original enqueue time).
-- Write short ADRs in `docs/adr/`: transactional outbox, famous window with guarded writes, score = microseconds.
+- Write short ADRs in `docs/adr/`: transactional outbox, famous window with guarded writes, score = microseconds,
+  feed rebuild with sentinel and empty marker, photo body cache as a decorator (`photo:{id}`).
+- Fix the 4 failing AWS tests (`S3UploadUrlSignerTests`, `S3ToSqsNotificationTests`): the expiry assertion is off by one
+  second (601 vs 600), and floci rejects the bucket addressing. Pin the floci image first.
+- Fix `RedisFamousFollowingReader`: `Guid.Parse` throws on a malformed member; skip those with `Guid.TryParse`.
 - Delete `src/Instagram.PhotoWorker/Worker.cs`: unused placeholder that still holds the owner's Portuguese notes
   (move the notes somewhere first if they are worth keeping).
+- Update the vault: add `photo:{id}` (cached photo bodies, decorator) and the feed rebuild/empty-marker rules to the design notes.
 - Update the vault: `famousPosts` is now a write-maintained sorted set (not `DEL` + 24h TTL), and the feed score is the
   creation time in microseconds, not `photoId`. Also fix the DSL edge `worker1 ~> sqs2` to 100% (the aggregator now decides).
 - Content type validation needs an S3 `HeadObject` (the event only carries size). Decide if it is worth one call per photo.
@@ -122,11 +160,15 @@ Several claims are reasoned or sampled once, not measured:
 - `RespResult` (newer StackExchange.Redis API) returns leased buffers; callers dispose them.
 - Raw SQL in `PhotoRepository.TryMarkUploadedAsync` and `FollowerReader` is not compile-time checked; tests cover it.
 
+- Empty feed marker (`feedEmpty`, 30 s) can hide a user's first photo for that long.
+- Famous windows are fetched per account with `limit + 1` entries (volume grows with the famous accounts a user follows).
+- The `GET /feed` identity is the temporary `X-User-Id` header, same as `POST /photos`.
+
 ## Resume checklist
 ```bash
 cd instagram-backend
 docker compose up -d                 # floci, postgres, pgbouncer, redis, aws-bootstrap (recreates bucket and queues)
-dotnet build && dotnet test          # expect 0 warnings; 26 + 66 tests
+dotnet build && dotnet test          # expect 0 warnings; 38 + 84 tests (4 AWS tests known failing, see leftovers)
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.PhotoWorker
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.FeedWorker
 ```

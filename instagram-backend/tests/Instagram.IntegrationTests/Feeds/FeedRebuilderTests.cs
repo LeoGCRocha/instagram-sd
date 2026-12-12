@@ -46,6 +46,7 @@ public sealed class FeedRebuilderTests : IClassFixture<PostgresFixture>, IClassF
         var reader = await _s.UserAsync();
         var author = await _s.UserAsync();
         await _s.FollowAsync(reader, author);
+        await _s.UploadedPhotoAsync(author, minutesAgo: 10); // an empty rebuild leaves no key (a ZSET cannot be empty)
         await _s.Rebuilder.RebuildAsync(reader.Id, default);
         var late = await _s.UploadedPhotoAsync(author, minutesAgo: 0);
 

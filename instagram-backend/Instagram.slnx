@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <File Path="TODO.md" />
     <Project Path="src/Instagram.Api/Instagram.Api.csproj" />
     <Project Path="src/Instagram.Application/Instagram.Application.csproj" />
     <Project Path="src/Instagram.Domain/Instagram.Domain.csproj" />

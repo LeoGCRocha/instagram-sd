@@ -16,7 +16,6 @@ public sealed class GetFeed(
 {
     public async Task<FeedPage> ExecuteAsync(GetFeedQuery query, CancellationToken cancellationToken)
     {
-        // <<TODO>> Continues from here implement all methods that are returning ThrowNotImplemented()
         ArgumentNullException.ThrowIfNull(query);
 
         var want = query.Limit + 1; // One extra entry tell us whether anything older exists
@@ -28,14 +27,13 @@ public sealed class GetFeed(
 
         var famous = famousIds.Count == 0
             ? []
-            : await windows.ReadFamousWindowsAsync(famousIds, query.Cursor, want, cancellationToken); // TODO
+            : await windows.ReadFamousWindowsAsync(famousIds, query.Cursor, want, cancellationToken);
         var personal = await personalTask;
 
         // Only the top of the feed (no cursor) is worth building. A deep scroll reads postgres directly
         if (!personal.Exists && query.Cursor is null && !personal.IsEmpty)
         {
             await rebuilder.RebuildAsync(query.UserId, cancellationToken);
-            // <<claude>> The rebuild maybe could've returned the value so I can skip this ReadFeed and get the value directly from the method below
             personal = await windows.ReadFeedAsync(query.UserId, null, want, cancellationToken);
         }
 
