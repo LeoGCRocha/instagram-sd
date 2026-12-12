@@ -6,6 +6,12 @@ public sealed class User
     public string Name { get; private set; } = null!;
     public string Email { get; private set; } = null!;
 
+    /// <summary>Denormalized count of followers. Written only by the follow/unfollow statement, never load-modify-save.</summary>
+    public long FollowerCount { get; private set; }
+
+    /// <summary>Source of truth for the famous branch (<c>famousFlag:{id}</c> in Redis is only its cache).</summary>
+    public bool IsFamous { get; private set; }
+
     private User() { } // EF Core
 
     public static User Create(string name, string email)

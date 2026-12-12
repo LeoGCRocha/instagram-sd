@@ -28,6 +28,7 @@ create_queue() {
 
 create_queue photo-uploaded    # raw S3 ObjectCreated events
 create_queue feed-aggregator   # PhotoUploaded events published by PhotoWorker
+create_queue follow-changed    # FollowChanged events (outbox, relayed by PhotoWorker)
 
 # Allow S3 to send to photo-uploaded (matches real AWS behavior).
 POLICY="{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"s3.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"$(queue_arn photo-uploaded)\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"arn:aws:s3:::${BUCKET}\"}}}]}"
@@ -52,4 +53,4 @@ aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration '{
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET" \
   --notification-configuration "{\"QueueConfigurations\":[{\"QueueArn\":\"$(queue_arn photo-uploaded)\",\"Events\":[\"s3:ObjectCreated:*\"]}]}"
 
-echo "bootstrap done: bucket=${BUCKET} queues=photo-uploaded,feed-aggregator (+dlq)"
+echo "bootstrap done: bucket=${BUCKET} queues=photo-uploaded,feed-aggregator,follow-changed (+dlq)"

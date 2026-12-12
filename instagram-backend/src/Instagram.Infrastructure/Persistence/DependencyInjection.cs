@@ -1,4 +1,5 @@
 using Instagram.Application.Feeds;
+using Instagram.Application.Follows;
 using Instagram.Application.Photos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -32,6 +33,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IPhotoRepository, PhotoRepository>();
         services.AddSingleton<IFollowerReader, FollowerReader>();
+        services.AddSingleton<IFollowRepository, FollowRepository>();
         services.AddSingleton<FeedPhotoReader>(); // concrete too, so the cache decorator can wrap it
         services.AddSingleton<IFeedPhotoReader>(sp => sp.GetRequiredService<FeedPhotoReader>());
 

@@ -14,5 +14,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Name).IsRequired();
         builder.Property(u => u.Email).IsRequired();
         builder.HasIndex(u => u.Email).IsUnique();
+        builder.Property(u => u.FollowerCount).HasDefaultValue(0L);
+        builder.Property(u => u.IsFamous).HasDefaultValue(false);
+        builder.ToTable(t => t.HasCheckConstraint("ck_users_follower_count_not_negative", "follower_count >= 0"));
     }
 }

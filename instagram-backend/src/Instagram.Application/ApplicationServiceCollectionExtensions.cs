@@ -1,4 +1,5 @@
 using Instagram.Application.Feeds;
+using Instagram.Application.Follows;
 using Instagram.Application.Photos;
 using Instagram.Application.Photos.Upload;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,18 @@ public static class ApplicationServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IRequestPhotoUpload, RequestPhotoUpload>();
+
+        return services;
+    }
+
+    /// <summary>Registers <c>POST /users/{id}/follow</c> and <c>POST /users/{id}/unfollow</c>. Needs persistence (<c>IFollowRepository</c>) from the host.</summary>
+    public static IServiceCollection AddFollows(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IFollowUser, FollowUser>();
+        services.AddSingleton<IUnfollowUser, UnfollowUser>();
 
         return services;
     }

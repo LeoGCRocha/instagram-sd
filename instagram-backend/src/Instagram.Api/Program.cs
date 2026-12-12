@@ -1,4 +1,5 @@
 using Instagram.Api.Feed;
+using Instagram.Api.Follows;
 using Instagram.Api.Photos;
 using Instagram.Application;
 using Instagram.Infrastructure.Aws;
@@ -17,6 +18,7 @@ builder.Services
     .AddFeedPhotoCache()
     .AddPhotoUploadRequests()
     .AddFeedReads()
+    .AddFollows()
     .AddS3UploadSigner(configuration);
 
 var app = builder.Build();
@@ -25,5 +27,6 @@ app.UseExceptionHandler();
 app.MapGet("/healthz", () => Results.Ok());
 app.MapPhotoEndpoints();
 app.MapFeedEndpoints();
+app.MapFollowEndpoints();
 
 app.Run();

@@ -21,6 +21,7 @@ builder.Services
         QueueUrlsByType = new Dictionary<string, string>
         {
             [OutboxMessageTypes.PhotoUploaded] = Required("Sqs:FeedAggregatorQueueUrl"),
+            [OutboxMessageTypes.FollowChanged] = Required("Sqs:FollowChangedQueueUrl"),
         },
     });
 
