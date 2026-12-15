@@ -33,6 +33,7 @@ public static class RedisServiceCollectionExtensions
         services.AddSingleton<IFamousFollowingReader, RedisFamousFollowingReader>();
         services.AddSingleton<IFeedRebuilder, RedisFeedRebuilder>();
         services.AddSingleton<IFamousFollowingWriter, RedisFamousFollowingWriter>();
+        services.AddSingleton<IFamousFlagWriter, RedisFamousFlagWriter>();
         services.AddSingleton<IFeedFollowEffects, RedisFeedFollowEffects>();
 
         return services;

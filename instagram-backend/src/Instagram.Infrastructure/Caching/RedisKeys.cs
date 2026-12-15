@@ -36,6 +36,15 @@ public static class RedisKeys
     /// <summary>Lifetime of a cached photo body. Uploaded photos are effectively immutable, so there is nothing to invalidate yet.</summary>
     public static readonly TimeSpan PhotoTtl = TimeSpan.FromHours(24);
 
+    /// <summary>Member that marks a <c>famousFollowing</c> set as built. Without it the set is rebuilt from Postgres on read.</summary>
+    public const string FamousFollowingSentinel = "_";
+
+    /// <summary>Lifetime of a famousFollowing set; refreshed on read, never on write, so inactive users expire and drift repairs itself.</summary>
+    public static readonly TimeSpan FamousFollowingTtl = TimeSpan.FromDays(7);
+
+    /// <summary>Single-flight lock held while one caller rebuilds a user's famousFollowing (SET NX PX).</summary>
+    public static readonly TimeSpan FamousFollowingRebuildLockTtl = TimeSpan.FromSeconds(5);
+
     /// <summary>Precomputed feed of one user (ZSET).</summary>
     public static string Feed(Guid userId) => $"feed:{userId}";
 
@@ -56,4 +65,7 @@ public static class RedisKeys
 
     /// <summary>Cached body of one Uploaded photo (string, JSON; cache-aside with TTL).</summary>
     public static string Photo(Guid photoId) => $"photo:{photoId}";
+
+    /// <summary>Lock for rebuilding one user's famousFollowing (string, short TTL).</summary>
+    public static string FamousFollowingRebuildLock(Guid userId) => $"famousFollowingRebuildLock:{userId}";
 }

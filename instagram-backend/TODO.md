@@ -89,6 +89,9 @@ Follow-ups for this step:
 ### 3b. Flow 03, `follow-changed` consumer — scaffolded (2026-12-15), owner part pending
 - Done: `HandleFollowChanged` (branch table), Redis/Postgres adapters, `FollowChangedConsumer` in the FeedWorker, `became-famous` queue + outbox type. 6 handler tests green.
 - **Owner:** `FamousTransitions.TryMarkFamousAsync` (the flip + outbox row, one statement). `FamousTransitionsTests` are red until then.
+- Done (2026-12-15): `TryMarkFamousAsync`; flow 04 backfill (`BackfillFamousFollowing`, `BecameFamousConsumer`, one page per message,
+  flag set before the first page); guarded `famousFollowing` writes; per-user rebuild on read (sentinel `_`, lock, TTL 7 days).
+  Decisions are in `docs/flows/04-became-famous.md`. Not done: flow 05 (return to normal), `famousPosts` refill, a cap enforced on write.
 - Open: `FamousPolicy.IsFamous` uses `> 10,000`, flow 03 says `>= 10,000`; pick one. Nothing consumes `became-famous` yet (flow 04). Re-run the compose bootstrap to create the queue.
 
 ### 4. Famous branch (together)

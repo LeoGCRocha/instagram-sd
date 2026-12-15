@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddSingleton<FamousAccountReader>(); // concrete too, so the flag cache can wrap it
         services.AddSingleton<IFamousAccountReader>(sp => sp.GetRequiredService<FamousAccountReader>());
         services.AddSingleton<IAccountPhotoReader, AccountPhotoReader>();
+        services.AddSingleton<IFamousFollowedReader, FamousFollowedReader>();
         services.AddSingleton<IFamousTransitions, FamousTransitions>();
         services.AddSingleton<FeedPhotoReader>(); // concrete too, so the cache decorator can wrap it
         services.AddSingleton<IFeedPhotoReader>(sp => sp.GetRequiredService<FeedPhotoReader>());

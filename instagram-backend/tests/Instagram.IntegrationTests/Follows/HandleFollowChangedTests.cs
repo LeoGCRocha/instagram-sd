@@ -68,7 +68,15 @@ public sealed class HandleFollowChangedTests
         public bool Flips { get; set; }
 
         public Task<bool> IsFamousAsync(Guid accountId, CancellationToken ct) => Task.FromResult(Famous);
-        public Task AddAsync(Guid userId, Guid accountId, CancellationToken ct) => Log("add");
+        public async Task<bool> AddAsync(Guid userId, Guid accountId, CancellationToken ct)
+        {
+            await Log("add");
+            return true;
+        }
+
+        public Task<int> AddToManyAsync(IReadOnlyCollection<Guid> userIds, Guid accountId, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task RemoveAsync(Guid userId, Guid accountId, CancellationToken ct) => Log("remove");
         public Task DeleteFeedAsync(Guid userId, CancellationToken ct) => Log("delete-feed");
         public Task ClearEmptyMarkerAsync(Guid userId, CancellationToken ct) => Log("clear-empty");

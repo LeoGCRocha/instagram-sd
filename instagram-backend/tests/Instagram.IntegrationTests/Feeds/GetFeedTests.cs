@@ -64,7 +64,7 @@ public sealed class GetFeedTests : IClassFixture<PostgresFixture>, IClassFixture
         await _s.FollowAsync(reader, famous);
         var fromNormal = await _s.UploadedPhotoAsync(normal, minutesAgo: 20);
         var fromFamous = await _s.UploadedPhotoAsync(famous, minutesAgo: 10);
-        await _s.Redis.SetAddAsync(RedisKeys.FamousFollowing(reader.Id), famous.Id.ToString());
+        await _s.Redis.SetAddAsync(RedisKeys.FamousFollowing(reader.Id), [famous.Id.ToString(), RedisKeys.FamousFollowingSentinel]);
 
         var page = await _s.GetFeed.ExecuteAsync(new GetFeedQuery(reader.Id, null, 10), default);
 

@@ -5,8 +5,53 @@ namespace Instagram.Infrastructure.Caching;
 
 public sealed class RedisFamousFollowingWriter(IConnectionMultiplexer redis) : IFamousFollowingWriter
 {
-    public async Task AddAsync(Guid userId, Guid accountId, CancellationToken cancellationToken) =>
-        await redis.GetDatabase().SetAddAsync(RedisKeys.FamousFollowing(userId), accountId.ToString()).WaitAsync(cancellationToken);
+    // Guarded like the feed windows: never create the set (see IFamousFollowingWriter). Never touches the TTL.
+    private const string AddIfSetExists = """
+        if redis.call('EXISTS', KEYS[1]) == 0 then return false end
+        redis.call('SADD', KEYS[1], ARGV[1])
+        return 1
+        """;
+
+    public async Task<bool> AddAsync(Guid userId, Guid accountId, CancellationToken cancellationToken)
+    {
+        using var result = await redis.GetDatabase()
+            .ScriptEvaluateRespAsync(
+                AddIfSetExists, new RedisKey[] { RedisKeys.FamousFollowing(userId) }, new RedisValue[] { accountId.ToString() })
+            .WaitAsync(cancellationToken);
+
+        return !result.IsNull;
+    }
+
+    public async Task<int> AddToManyAsync(
+        IReadOnlyCollection<Guid> userIds, Guid accountId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0)
+        {
+            return 0;
+        }
+
+        RedisValue[] arguments = [accountId.ToString()];
+        var batch = redis.GetDatabase().CreateBatch();
+        var pending = userIds
+            .Select(userId => batch.ScriptEvaluateRespAsync(
+                AddIfSetExists, new RedisKey[] { RedisKeys.FamousFollowing(userId) }, arguments))
+            .ToArray();
+        batch.Execute(); // one round trip for the whole page
+
+        try
+        {
+            await Task.WhenAll(pending).WaitAsync(cancellationToken);
+            return pending.Count(task => !task.Result.IsNull);
+        }
+        finally
+        {
+            foreach (var task in pending.Where(task => task.IsCompletedSuccessfully))
+            {
+                task.Result.Dispose(); // leased buffers
+            }
+        }
+    }
 
     public async Task RemoveAsync(Guid userId, Guid accountId, CancellationToken cancellationToken) =>
         await redis.GetDatabase().SetRemoveAsync(RedisKeys.FamousFollowing(userId), accountId.ToString()).WaitAsync(cancellationToken);

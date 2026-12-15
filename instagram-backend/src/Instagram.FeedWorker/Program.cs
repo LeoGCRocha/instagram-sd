@@ -21,6 +21,7 @@ builder.Services
         ?? throw new InvalidOperationException("Missing connection string 'Redis'."))
     .AddFeedFanOut()
     .AddFollowChangedHandler()
+    .AddFamousBackfill()
     .AddFamousFlagCache()
     .AddSqsClient(configuration);
 
@@ -35,5 +36,10 @@ builder.Services.AddHostedService(sp => new FollowChangedConsumer(
     new SqsConsumerOptions { QueueUrl = Required("Sqs:FollowChangedQueueUrl") },
     sp.GetRequiredService<ILogger<FollowChangedConsumer>>(),
     sp.GetRequiredService<IHandleFollowChanged>()));
+builder.Services.AddHostedService(sp => new BecameFamousConsumer(
+    sp.GetRequiredService<IAmazonSQS>(),
+    new SqsConsumerOptions { QueueUrl = Required("Sqs:BecameFamousQueueUrl") },
+    sp.GetRequiredService<ILogger<BecameFamousConsumer>>(),
+    sp.GetRequiredService<IBackfillFamousFollowing>()));
 
 builder.Build().Run();
