@@ -22,6 +22,7 @@ builder.Services
         {
             [OutboxMessageTypes.PhotoUploaded] = Required("Sqs:FeedAggregatorQueueUrl"),
             [OutboxMessageTypes.FollowChanged] = Required("Sqs:FollowChangedQueueUrl"),
+            [OutboxMessageTypes.BecameFamous] = Required("Sqs:BecameFamousQueueUrl"),
         },
     });
 

@@ -86,6 +86,11 @@ Follow-ups for this step:
 - Follow and unfollow will also write an event through the outbox (see step 4), so design the repository method
   like `TryMarkUploadedAsync`: change + outbox row in one statement.
 
+### 3b. Flow 03, `follow-changed` consumer — scaffolded (2026-12-15), owner part pending
+- Done: `HandleFollowChanged` (branch table), Redis/Postgres adapters, `FollowChangedConsumer` in the FeedWorker, `became-famous` queue + outbox type. 6 handler tests green.
+- **Owner:** `FamousTransitions.TryMarkFamousAsync` (the flip + outbox row, one statement). `FamousTransitionsTests` are red until then.
+- Open: `FamousPolicy.IsFamous` uses `> 10,000`, flow 03 says `>= 10,000`; pick one. Nothing consumes `became-famous` yet (flow 04). Re-run the compose bootstrap to create the queue.
+
 ### 4. Famous branch (together)
 - **Nothing writes `famousFollowing:{userId}` yet** (the read path only consumes it; tests seed it by hand). Follow/unfollow
   and the flip to famous must maintain it, with a cap on how many famous accounts one user keeps (see the fetch volume note).

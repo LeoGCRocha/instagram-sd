@@ -1,3 +1,6 @@
+using Amazon.SQS;
+using Instagram.Application.Feeds;
+using Instagram.Application.Follows;
 using Instagram.Application;
 using Instagram.FeedWorker.Messaging;
 using Instagram.Infrastructure.Aws;
@@ -17,9 +20,20 @@ builder.Services
     .AddRedis(configuration.GetConnectionString("Redis")
         ?? throw new InvalidOperationException("Missing connection string 'Redis'."))
     .AddFeedFanOut()
+    .AddFollowChangedHandler()
+    .AddFamousFlagCache()
     .AddSqsClient(configuration);
 
-builder.Services.AddSingleton(new SqsConsumerOptions { QueueUrl = Required("Sqs:FeedAggregatorQueueUrl") });
-builder.Services.AddHostedService<FeedAggregatorConsumer>();
+// Two consumers, two queues: each gets its own options.
+builder.Services.AddHostedService(sp => new FeedAggregatorConsumer(
+    sp.GetRequiredService<IAmazonSQS>(),
+    new SqsConsumerOptions { QueueUrl = Required("Sqs:FeedAggregatorQueueUrl") },
+    sp.GetRequiredService<ILogger<FeedAggregatorConsumer>>(),
+    sp.GetRequiredService<IFanOutToFollowers>()));
+builder.Services.AddHostedService(sp => new FollowChangedConsumer(
+    sp.GetRequiredService<IAmazonSQS>(),
+    new SqsConsumerOptions { QueueUrl = Required("Sqs:FollowChangedQueueUrl") },
+    sp.GetRequiredService<ILogger<FollowChangedConsumer>>(),
+    sp.GetRequiredService<IHandleFollowChanged>()));
 
 builder.Build().Run();

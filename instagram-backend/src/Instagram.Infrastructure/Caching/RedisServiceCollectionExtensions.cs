@@ -1,4 +1,5 @@
 using Instagram.Application.Feeds;
+using Instagram.Application.Follows;
 using Instagram.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,8 @@ public static class RedisServiceCollectionExtensions
         services.AddSingleton<IFeedWindowReader, RedisFeedWindowReader>();
         services.AddSingleton<IFamousFollowingReader, RedisFamousFollowingReader>();
         services.AddSingleton<IFeedRebuilder, RedisFeedRebuilder>();
+        services.AddSingleton<IFamousFollowingWriter, RedisFamousFollowingWriter>();
+        services.AddSingleton<IFeedFollowEffects, RedisFeedFollowEffects>();
 
         return services;
     }
@@ -47,6 +50,20 @@ public static class RedisServiceCollectionExtensions
             sp.GetRequiredService<FeedPhotoReader>(),
             sp.GetRequiredService<IConnectionMultiplexer>(),
             sp.GetRequiredService<ILogger<CachedFeedPhotoReader>>()));
+
+        return services;
+    }
+
+    /// <summary>
+    /// Puts the <c>famousFlag:{id}</c> cache in front of the Postgres <see cref="IFamousAccountReader"/>.
+    /// Call after <c>AddPersistence</c> and <c>AddRedis</c>.
+    /// </summary>
+    public static IServiceCollection AddFamousFlagCache(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IFamousAccountReader>(sp => new CachedFamousAccountReader(
+            sp.GetRequiredService<FamousAccountReader>(), sp.GetRequiredService<IConnectionMultiplexer>()));
 
         return services;
     }

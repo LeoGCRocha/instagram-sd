@@ -43,6 +43,18 @@ public static class ApplicationServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the <c>follow-changed</c> consumer logic (docs/flows/03). Needs persistence and Redis from the host.
+    /// </summary>
+    public static IServiceCollection AddFollowChangedHandler(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IHandleFollowChanged, HandleFollowChanged>();
+
+        return services;
+    }
+
     /// <summary>Registers <c>POST /users/{id}/follow</c> and <c>POST /users/{id}/unfollow</c>. Needs persistence (<c>IFollowRepository</c>) from the host.</summary>
     public static IServiceCollection AddFollows(this IServiceCollection services)
     {

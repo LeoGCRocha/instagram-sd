@@ -29,6 +29,7 @@ create_queue() {
 create_queue photo-uploaded    # raw S3 ObjectCreated events
 create_queue feed-aggregator   # PhotoUploaded events published by PhotoWorker
 create_queue follow-changed    # FollowChanged events (outbox, relayed by PhotoWorker)
+create_queue became-famous     # BecameFamous events (outbox); consumed by flow 04
 
 # Allow S3 to send to photo-uploaded (matches real AWS behavior).
 POLICY="{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"s3.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"$(queue_arn photo-uploaded)\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"arn:aws:s3:::${BUCKET}\"}}}]}"

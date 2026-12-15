@@ -1,0 +1,45 @@
+namespace Instagram.Application.Follows;
+
+/// <summary>
+/// docs/flows/03: the follower's side (A) and the account's side (B). Level-triggered: every step reads current state
+/// and every write is idempotent, so duplicated and out-of-order events converge to the same result.
+/// </summary>
+public sealed class HandleFollowChanged(
+    IFamousAccountReader accounts,
+    IFamousFollowingWriter famousFollowing,
+    IFeedFollowEffects feeds,
+    IAccountPhotoReader photos,
+    IFamousTransitions transitions) : IHandleFollowChanged
+{
+    /// <summary>Photos merged into the follower's feed when the followed account is normal (the feed window size).</summary>
+    public const int MergeSize = 50;
+
+    public async Task<FollowChangedOutcome> ExecuteAsync(FollowChanged change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        var (follower, following) = (change.FollowerId, change.FollowingId);
+        var famous = await accounts.IsFamousAsync(following, cancellationToken);
+
+        switch (famous, change.Kind)
+        {
+            case (true, FollowChangeKind.Follow):
+                await famousFollowing.AddAsync(follower, following, cancellationToken);
+                break;
+            case (true, FollowChangeKind.Unfollow):
+                await famousFollowing.RemoveAsync(follower, following, cancellationToken);
+                break;
+            case (false, FollowChangeKind.Follow):
+                var newest = await photos.GetNewestAsync(following, MergeSize, cancellationToken);
+                await feeds.MergeIntoFeedAsync(follower, newest, cancellationToken);
+                await feeds.ClearEmptyMarkerAsync(follower, cancellationToken);
+                break;
+            case (false, FollowChangeKind.Unfollow):
+                await feeds.DeleteFeedAsync(follower, cancellationToken);
+                break;
+        }
+
+        var became = await transitions.TryMarkFamousAsync(following, cancellationToken);
+        return new FollowChangedOutcome(famous, became);
+    }
+}
