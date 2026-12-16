@@ -23,7 +23,7 @@ public sealed class HandleFollowChangedTests
     {
         await RunAsync(FollowChangeKind.Follow, famous: true);
 
-        Assert.Equal(["add"], _fake.Calls.Where(c => c != "flip"));
+        Assert.Equal(["add"], _fake.Calls.Where(c => c is not ("flip" or "normal")));
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed class HandleFollowChangedTests
     {
         await RunAsync(FollowChangeKind.Unfollow, famous: true);
 
-        Assert.Equal(["remove"], _fake.Calls.Where(c => c != "flip"));
+        Assert.Equal(["remove"], _fake.Calls.Where(c => c is not ("flip" or "normal")));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class HandleFollowChangedTests
     {
         await RunAsync(FollowChangeKind.Follow, famous: false);
 
-        Assert.Equal(["newest:50", "merge:2", "clear-empty"], _fake.Calls.Where(c => c != "flip"));
+        Assert.Equal(["newest:50", "merge:2", "clear-empty"], _fake.Calls.Where(c => c is not ("flip" or "normal")));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class HandleFollowChangedTests
     {
         await RunAsync(FollowChangeKind.Unfollow, famous: false);
 
-        Assert.Equal(["delete-feed"], _fake.Calls.Where(c => c != "flip"));
+        Assert.Equal(["delete-feed"], _fake.Calls.Where(c => c is not ("flip" or "normal")));
     }
 
     [Theory]
@@ -59,6 +59,35 @@ public sealed class HandleFollowChangedTests
 
         Assert.Equal(flips, outcome.BecameFamous);
         Assert.Contains("flip", _fake.Calls); // the flip is tried after either branch
+    }
+
+    [Fact]
+    public async Task An_unfollow_that_flips_nothing_up_tries_the_flip_back_to_normal()
+    {
+        _fake.Normal = true;
+
+        var outcome = await RunAsync(FollowChangeKind.Unfollow, famous: true);
+
+        Assert.True(outcome.BecameNormal);
+        Assert.Equal(["flip", "normal"], _fake.Calls.Where(c => c is "flip" or "normal"));
+    }
+
+    [Fact]
+    public async Task A_follow_never_tries_the_flip_back()
+    {
+        await RunAsync(FollowChangeKind.Follow, famous: true);
+
+        Assert.DoesNotContain("normal", _fake.Calls);
+    }
+
+    [Fact]
+    public async Task A_call_that_flipped_up_does_not_also_try_the_flip_back()
+    {
+        var outcome = await RunAsync(FollowChangeKind.Unfollow, famous: false, flips: true);
+
+        Assert.True(outcome.BecameFamous);
+        Assert.False(outcome.BecameNormal);
+        Assert.DoesNotContain("normal", _fake.Calls);
     }
 
     private sealed class Fake : IFamousAccountReader, IFamousFollowingWriter, IFeedFollowEffects, IAccountPhotoReader, IFamousTransitions
@@ -78,6 +107,17 @@ public sealed class HandleFollowChangedTests
             throw new NotSupportedException();
 
         public Task RemoveAsync(Guid userId, Guid accountId, CancellationToken ct) => Log("remove");
+        public Task DeleteFeedsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task RemoveFromManyAsync(IReadOnlyCollection<Guid> userIds, Guid accountId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<bool> TryMarkNormalAsync(Guid accountId, CancellationToken ct)
+        {
+            Calls.Add("normal");
+            return Task.FromResult(Normal);
+        }
+
+        public bool Normal { get; set; }
+
         public Task DeleteFeedAsync(Guid userId, CancellationToken ct) => Log("delete-feed");
         public Task ClearEmptyMarkerAsync(Guid userId, CancellationToken ct) => Log("clear-empty");
 

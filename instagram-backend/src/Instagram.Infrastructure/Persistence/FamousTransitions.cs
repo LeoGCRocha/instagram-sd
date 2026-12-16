@@ -39,4 +39,34 @@ public sealed class FamousTransitions(IDbContextFactory<InstagramDbContext> cont
 
         return rows == 1;
     }
+
+    public async Task<bool> TryMarkNormalAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var message = OutboxMessage.Create(
+            OutboxMessageTypes.BecameNormal,
+            JsonSerializer.Serialize(new BecameNormal(accountId), BecameNormalJsonContext.Default.BecameNormal),
+            time.GetUtcNow());
+        var threshold = FamousPolicy.ReturnToNormalThreshold;
+
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+
+        // Mirror of the flip up: one statement, only the call that flips writes the event.
+        var rows = await db.Database.ExecuteSqlAsync(
+            $"""
+            WITH flipped AS (
+                UPDATE users
+                SET is_famous = false
+                WHERE id = {accountId}
+                  AND is_famous
+                  AND follower_count < {threshold}
+                RETURNING id
+            )
+            INSERT INTO outbox_messages (id, type, payload, created_at)
+            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+            FROM flipped
+            """,
+            cancellationToken);
+
+        return rows == 1;
+    }
 }

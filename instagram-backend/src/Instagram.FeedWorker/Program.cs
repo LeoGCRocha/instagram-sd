@@ -22,6 +22,7 @@ builder.Services
     .AddFeedFanOut()
     .AddFollowChangedHandler()
     .AddFamousBackfill()
+    .AddFamousRevert()
     .AddFamousFlagCache()
     .AddSqsClient(configuration);
 
@@ -41,5 +42,11 @@ builder.Services.AddHostedService(sp => new BecameFamousConsumer(
     new SqsConsumerOptions { QueueUrl = Required("Sqs:BecameFamousQueueUrl") },
     sp.GetRequiredService<ILogger<BecameFamousConsumer>>(),
     sp.GetRequiredService<IBackfillFamousFollowing>()));
+
+builder.Services.AddHostedService(sp => new BecameNormalConsumer(
+    sp.GetRequiredService<IAmazonSQS>(),
+    new SqsConsumerOptions { QueueUrl = Required("Sqs:BecameNormalQueueUrl") },
+    sp.GetRequiredService<ILogger<BecameNormalConsumer>>(),
+    sp.GetRequiredService<IRevertFamousFollowing>()));
 
 builder.Build().Run();

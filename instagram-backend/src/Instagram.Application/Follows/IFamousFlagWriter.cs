@@ -4,4 +4,6 @@ namespace Instagram.Application.Follows;
 public interface IFamousFlagWriter
 {
     Task MarkFamousAsync(Guid accountId, CancellationToken cancellationToken);
+
+    Task MarkNormalAsync(Guid accountId, CancellationToken cancellationToken);
 }

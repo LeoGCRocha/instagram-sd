@@ -65,6 +65,16 @@ public static class ApplicationServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Registers the <c>became-normal</c> cleanup (docs/flows/05). Needs persistence and Redis from the host.</summary>
+    public static IServiceCollection AddFamousRevert(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IRevertFamousFollowing, RevertFamousFollowing>();
+
+        return services;
+    }
+
     /// <summary>Registers <c>POST /users/{id}/follow</c> and <c>POST /users/{id}/unfollow</c>. Needs persistence (<c>IFollowRepository</c>) from the host.</summary>
     public static IServiceCollection AddFollows(this IServiceCollection services)
     {

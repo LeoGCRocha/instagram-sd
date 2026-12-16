@@ -42,6 +42,20 @@ public sealed class RedisFeedFollowEffects(IConnectionMultiplexer redis) : IFeed
     public async Task DeleteFeedAsync(Guid userId, CancellationToken cancellationToken) =>
         await redis.GetDatabase().KeyDeleteAsync(RedisKeys.Feed(userId)).WaitAsync(cancellationToken);
 
+    public async Task DeleteFeedsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        var batch = redis.GetDatabase().CreateBatch();
+        var pending = userIds.Select(userId => batch.KeyDeleteAsync(RedisKeys.Feed(userId))).ToArray();
+        batch.Execute(); // one round trip for the whole page
+        await Task.WhenAll(pending).WaitAsync(cancellationToken);
+    }
+
     public async Task ClearEmptyMarkerAsync(Guid userId, CancellationToken cancellationToken) =>
         await redis.GetDatabase().KeyDeleteAsync(RedisKeys.FeedEmpty(userId)).WaitAsync(cancellationToken);
 }

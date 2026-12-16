@@ -15,4 +15,7 @@ public interface IFamousFollowingWriter
     Task<int> AddToManyAsync(IReadOnlyCollection<Guid> userIds, Guid accountId, CancellationToken cancellationToken);
 
     Task RemoveAsync(Guid userId, Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>SREM for a page of users in one pipelined round trip. A missing set is a no-op.</summary>
+    Task RemoveFromManyAsync(IReadOnlyCollection<Guid> userIds, Guid accountId, CancellationToken cancellationToken);
 }

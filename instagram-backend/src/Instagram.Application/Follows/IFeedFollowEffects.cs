@@ -14,6 +14,9 @@ public interface IFeedFollowEffects
     /// <summary>Drops the feed; the next read without a cursor rebuilds it from Postgres.</summary>
     Task DeleteFeedAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Drops the feeds of a page of users in one pipelined round trip (docs/flows/05); each rebuilds on its next read.</summary>
+    Task DeleteFeedsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+
     /// <summary>Drops <c>feedEmpty:{userId}</c> so a new follow shows up before the 30 s marker expires.</summary>
     Task ClearEmptyMarkerAsync(Guid userId, CancellationToken cancellationToken);
 }

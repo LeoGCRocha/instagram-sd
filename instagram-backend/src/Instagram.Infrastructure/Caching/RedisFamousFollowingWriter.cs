@@ -53,6 +53,22 @@ public sealed class RedisFamousFollowingWriter(IConnectionMultiplexer redis) : I
         }
     }
 
+    public async Task RemoveFromManyAsync(
+        IReadOnlyCollection<Guid> userIds, Guid accountId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        RedisValue member = accountId.ToString();
+        var batch = redis.GetDatabase().CreateBatch();
+        var pending = userIds.Select(userId => batch.SetRemoveAsync(RedisKeys.FamousFollowing(userId), member)).ToArray();
+        batch.Execute(); // one round trip for the whole page
+        await Task.WhenAll(pending).WaitAsync(cancellationToken);
+    }
+
     public async Task RemoveAsync(Guid userId, Guid accountId, CancellationToken cancellationToken) =>
         await redis.GetDatabase().SetRemoveAsync(RedisKeys.FamousFollowing(userId), accountId.ToString()).WaitAsync(cancellationToken);
 }

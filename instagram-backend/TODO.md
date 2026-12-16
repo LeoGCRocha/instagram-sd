@@ -91,7 +91,9 @@ Follow-ups for this step:
 - **Owner:** `FamousTransitions.TryMarkFamousAsync` (the flip + outbox row, one statement). `FamousTransitionsTests` are red until then.
 - Done (2026-12-15): `TryMarkFamousAsync`; flow 04 backfill (`BackfillFamousFollowing`, `BecameFamousConsumer`, one page per message,
   flag set before the first page); guarded `famousFollowing` writes; per-user rebuild on read (sentinel `_`, lock, TTL 7 days).
-  Decisions are in `docs/flows/04-became-famous.md`. Not done: flow 05 (return to normal), `famousPosts` refill, a cap enforced on write.
+  Decisions are in `docs/flows/04-became-famous.md`. Flow 05 done too (`TryMarkNormalAsync` below 9,000,
+  `RevertFamousFollowing`, `BecameNormalConsumer`, queue `became-normal`; feeds are dropped and rebuild on read). Not done: `famousPosts`
+  refill, a cap enforced on write, the backfill's own "is it still famous?" check (the revert chain has it).
 - Open: `FamousPolicy.IsFamous` uses `> 10,000`, flow 03 says `>= 10,000`; pick one. Nothing consumes `became-famous` yet (flow 04). Re-run the compose bootstrap to create the queue.
 
 ### 4. Famous branch (together)

@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddSingleton<IFollowRepository, FollowRepository>();
         services.AddSingleton<FamousAccountReader>(); // concrete too, so the flag cache can wrap it
         services.AddSingleton<IFamousAccountReader>(sp => sp.GetRequiredService<FamousAccountReader>());
+        services.AddSingleton<IFamousAccountSource>(sp => sp.GetRequiredService<FamousAccountReader>());
         services.AddSingleton<IAccountPhotoReader, AccountPhotoReader>();
         services.AddSingleton<IFamousFollowedReader, FamousFollowedReader>();
         services.AddSingleton<IFamousTransitions, FamousTransitions>();

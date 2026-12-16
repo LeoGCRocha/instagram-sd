@@ -26,6 +26,7 @@ public sealed class FamousFollowingTests : IClassFixture<PostgresFixture>, IClas
             .AddPersistence(postgres.ConnectionString)
             .AddRedis(redis.ConnectionString)
             .AddFamousBackfill()
+            .AddFamousRevert()
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         _contexts = _services.GetRequiredService<IDbContextFactory<InstagramDbContext>>();
         _redis = _services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
@@ -94,6 +95,61 @@ public sealed class FamousFollowingTests : IClassFixture<PostgresFixture>, IClas
 
         Assert.Equal(first, again);
         Assert.Equal(2, await _redis.SetLengthAsync(RedisKeys.FamousFollowing(follower))); // sentinel + the account
+    }
+
+    // ---- return to normal (flow 05) ----
+
+    [Fact]
+    public async Task One_revert_message_walks_every_page_removing_the_account_and_dropping_the_feeds()
+    {
+        var graph = await FollowGraph.SeedAsync(_contexts, 2_500);
+        foreach (var follower in graph.FollowerIds.Take(300))
+        {
+            await _redis.SetAddAsync(RedisKeys.FamousFollowing(follower),
+                [RedisKeys.FamousFollowingSentinel, graph.AccountId.ToString()]);
+            await _redis.SortedSetAddAsync(RedisKeys.Feed(follower), Guid.CreateVersion7().ToString(), 1);
+        }
+
+        var result = await Revert.ExecuteAsync(new BecameNormal(graph.AccountId), CancellationToken.None);
+
+        Assert.Equal(2_500, result.Followers); // three pages: 1000 + 1000 + 500
+        Assert.False(result.Stopped);
+        foreach (var follower in graph.FollowerIds.Take(300))
+        {
+            Assert.False(await _redis.SetContainsAsync(RedisKeys.FamousFollowing(follower), graph.AccountId.ToString()));
+            Assert.True(await _redis.SetContainsAsync(RedisKeys.FamousFollowing(follower), RedisKeys.FamousFollowingSentinel)); // still built
+            Assert.False(await _redis.KeyExistsAsync(RedisKeys.Feed(follower))); // rebuilds on the next read
+        }
+
+        Assert.Equal("0", await _redis.StringGetAsync(RedisKeys.FamousFlag(graph.AccountId)));
+    }
+
+    [Fact]
+    public async Task Revert_stops_without_writing_when_the_account_is_famous_again()
+    {
+        var graph = await FollowGraph.SeedAsync(_contexts, 5);
+        await MarkFamousAsync(graph.AccountId);
+        var follower = graph.FollowerIds[0];
+        await _redis.SetAddAsync(RedisKeys.FamousFollowing(follower),
+            [RedisKeys.FamousFollowingSentinel, graph.AccountId.ToString()]);
+
+        var result = await Revert.ExecuteAsync(new BecameNormal(graph.AccountId), CancellationToken.None);
+
+        Assert.True(result.Stopped);
+        Assert.Equal(0, result.Followers);
+        Assert.True(await _redis.SetContainsAsync(RedisKeys.FamousFollowing(follower), graph.AccountId.ToString()));
+        Assert.False(await _redis.KeyExistsAsync(RedisKeys.FamousFlag(graph.AccountId)));
+    }
+
+    [Fact]
+    public async Task A_replayed_revert_page_changes_nothing()
+    {
+        var graph = await FollowGraph.SeedAsync(_contexts, 10);
+
+        var first = await Revert.ExecuteAsync(new BecameNormal(graph.AccountId), CancellationToken.None);
+        var again = await Revert.ExecuteAsync(new BecameNormal(graph.AccountId), CancellationToken.None);
+
+        Assert.Equal(first, again);
     }
 
     // ---- guarded writer ----
@@ -171,6 +227,8 @@ public sealed class FamousFollowingTests : IClassFixture<PostgresFixture>, IClas
 
         Assert.Equal([account], await reader.GetAsync(user, CancellationToken.None));
     }
+
+    private IRevertFamousFollowing Revert => _services.GetRequiredService<IRevertFamousFollowing>();
 
     private IBackfillFamousFollowing Backfill => _services.GetRequiredService<IBackfillFamousFollowing>();
 

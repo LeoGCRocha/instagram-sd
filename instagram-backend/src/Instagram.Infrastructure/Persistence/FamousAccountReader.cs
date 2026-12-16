@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Instagram.Infrastructure.Persistence;
 
 /// <summary>Primary-key lookup of <c>users.is_famous</c>; an unknown account is not famous.</summary>
-public sealed class FamousAccountReader(IDbContextFactory<InstagramDbContext> contexts) : IFamousAccountReader
+public sealed class FamousAccountReader(IDbContextFactory<InstagramDbContext> contexts) : IFamousAccountReader, IFamousAccountSource
 {
     public async Task<bool> IsFamousAsync(Guid accountId, CancellationToken cancellationToken)
     {

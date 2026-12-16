@@ -39,7 +39,11 @@ public sealed class HandleFollowChanged(
                 break;
         }
 
+        // Box V: the flip up. Only an unfollow can lower the count, so only an unfollow tries the flip back (flow 05).
         var became = await transitions.TryMarkFamousAsync(following, cancellationToken);
-        return new FollowChangedOutcome(famous, became);
+        var normal = !became
+            && change.Kind == FollowChangeKind.Unfollow
+            && await transitions.TryMarkNormalAsync(following, cancellationToken);
+        return new FollowChangedOutcome(famous, became, normal);
     }
 }
