@@ -31,6 +31,8 @@ builder.Services.AddHostedService(sp => new FeedAggregatorConsumer(
     sp.GetRequiredService<IAmazonSQS>(),
     new SqsConsumerOptions { QueueUrl = Required("Sqs:FeedAggregatorQueueUrl") },
     sp.GetRequiredService<ILogger<FeedAggregatorConsumer>>(),
+    sp.GetRequiredService<IFeedWindows>(),
+    sp.GetRequiredService<IFamousAccountReader>(),
     sp.GetRequiredService<IFanOutToFollowers>()));
 builder.Services.AddHostedService(sp => new FollowChangedConsumer(
     sp.GetRequiredService<IAmazonSQS>(),
