@@ -63,7 +63,7 @@ public sealed class FeedAggregatorConsumerTests
             _aws.Sqs,
             new SqsConsumerOptions { QueueUrl = _queueUrl, WaitTimeSeconds = 1, RetryBaseDelay = TimeSpan.FromSeconds(1) },
             NullLogger<FeedAggregatorConsumer>.Instance,
-            _services.GetRequiredService<IFanOutToFollowers>());
+            _services.GetRequiredService<IHandlePhotoUploaded>());
         await _consumer.StartAsync(CancellationToken.None);
     }
 
@@ -112,6 +112,55 @@ public sealed class FeedAggregatorConsumerTests
         {
             Assert.False(await _redis.KeyExistsAsync(RedisKeys.Feed(inactive)));
         }
+    }
+
+    [Fact]
+    public async Task A_photo_from_a_famous_account_writes_only_its_window_and_not_the_followers_feeds()
+    {
+        var seeded = await FollowGraph.SeedAsync(_contexts, 3);
+        await using (var db = await _contexts.CreateDbContextAsync())
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE users SET is_famous = true WHERE id = {seeded.AccountId}");
+        }
+
+        foreach (var follower in seeded.FollowerIds)
+        {
+            await _redis.SortedSetAddAsync(RedisKeys.Feed(follower), "seed", 0);
+        }
+
+        await _redis.SortedSetAddAsync(RedisKeys.FamousPosts(seeded.AccountId), "seed", 0);
+
+        var photo = new PhotoUploaded(Guid.CreateVersion7(), seeded.AccountId, DateTimeOffset.UtcNow);
+        await _aws.Sqs.SendMessageAsync(
+            _queueUrl, JsonSerializer.Serialize(photo, PhotoUploadedJsonContext.Default.PhotoUploaded));
+
+        await WaitUntilAsync(async () =>
+            await _redis.SortedSetScoreAsync(RedisKeys.FamousPosts(seeded.AccountId), photo.PhotoId.ToString()) is not null);
+        await WaitUntilAsync(async () => await CountAsync(_queueUrl) == 0);
+
+        foreach (var follower in seeded.FollowerIds)
+        {
+            Assert.Null(await _redis.SortedSetScoreAsync(RedisKeys.Feed(follower), photo.PhotoId.ToString()));
+        }
+    }
+
+    [Fact]
+    public async Task A_photo_from_a_famous_account_with_a_cold_window_creates_nothing()
+    {
+        var seeded = await FollowGraph.SeedAsync(_contexts, 2);
+        await using (var db = await _contexts.CreateDbContextAsync())
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE users SET is_famous = true WHERE id = {seeded.AccountId}");
+        }
+
+        var photo = new PhotoUploaded(Guid.CreateVersion7(), seeded.AccountId, DateTimeOffset.UtcNow);
+        await _aws.Sqs.SendMessageAsync(
+            _queueUrl, JsonSerializer.Serialize(photo, PhotoUploadedJsonContext.Default.PhotoUploaded));
+
+        await WaitUntilAsync(async () => await CountAsync(_queueUrl) == 0);
+
+        Assert.False(await _redis.KeyExistsAsync(RedisKeys.FamousPosts(seeded.AccountId)));
+        Assert.Equal(0, await CountAsync(_dlqUrl));
     }
 
     [Fact]
