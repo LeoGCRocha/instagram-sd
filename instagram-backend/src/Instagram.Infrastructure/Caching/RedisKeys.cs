@@ -33,6 +33,9 @@ public static class RedisKeys
     /// <summary>Member placed in a feed while it is being rebuilt, so the key exists before the Postgres read.</summary>
     public const string FeedRebuildSentinel = "rebuilding";
 
+    /// <summary>Placeholder that keeps the window of an account with no photos alive. Not a photo id, so readers drop it.</summary>
+    public const string EmptyWindowMember = "empty";
+
     /// <summary>Lifetime of a cached photo body. Uploaded photos are effectively immutable, so there is nothing to invalidate yet.</summary>
     public static readonly TimeSpan PhotoTtl = TimeSpan.FromHours(24);
 
@@ -44,6 +47,12 @@ public static class RedisKeys
 
     /// <summary>Single-flight lock held while one caller rebuilds a user's famousFollowing (SET NX PX).</summary>
     public static readonly TimeSpan FamousFollowingRebuildLockTtl = TimeSpan.FromSeconds(5);
+
+    /// <summary>Single-flight lock held while one caller refills a famous account's window (SET NX PX).</summary>
+    public static readonly TimeSpan FamousPostsRebuildLockTtl = TimeSpan.FromSeconds(5);
+
+    /// <summary>Lock for refilling one famous account's window (string, short TTL).</summary>
+    public static string FamousPostsRebuildLock(Guid accountId) => $"famousPostsRebuildLock:{accountId}";
 
     /// <summary>Precomputed feed of one user (ZSET).</summary>
     public static string Feed(Guid userId) => $"feed:{userId}";

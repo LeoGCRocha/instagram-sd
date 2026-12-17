@@ -70,9 +70,15 @@ public sealed class RedisFeedWindowReader(IConnectionMultiplexer redis) : IFeedW
     private static FeedWindowPage ToPage(SortedSetEntry[] raw, long count, FeedCursor? after, int limit, int maxLength)
     {
         var entries = new List<FeedEntry>(limit);
+        // A window still being rebuilt is incomplete: report it as missing so the read goes to Postgres.
+        if (raw.Any(item => item.Element == RedisKeys.FeedRebuildSentinel))
+        {
+            return new FeedWindowPage(Exists: false, [], WindowIsFull: false, IsEmpty: false);
+        }
+
         foreach (var item in raw)
         {
-            // TryParse also drops the rebuild sentinel ("rebuilding"): it is not a photo id.
+            // TryParse drops the empty-window placeholder: it is not a photo id.
             if (!Guid.TryParse((string?)item.Element, out var photoId))
             {
                 continue;

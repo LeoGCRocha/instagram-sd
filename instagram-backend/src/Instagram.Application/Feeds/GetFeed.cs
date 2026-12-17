@@ -12,8 +12,12 @@ public sealed class GetFeed(
     IFamousFollowingReader famousFollowing,
     IFeedWindowReader windows,
     IFeedRebuilder rebuilder,
+    IFamousFeedRefil famousRefill,
     IFeedPhotoReader photos) : IGetFeed
 {
+    /// <summary>Cold famous windows one request tries to refill, so a Redis loss does not make a single read do them all.</summary>
+    private const int MaxRefillsPerRead = 5;
+
     public async Task<FeedPage> ExecuteAsync(GetFeedQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -29,6 +33,14 @@ public sealed class GetFeed(
             ? []
             : await windows.ReadFamousWindowsAsync(famousIds, query.Cursor, want, cancellationToken);
         var personal = await personalTask;
+
+        // A cold window is refilled by one caller. Whoever loses the lock does not wait: this read goes to Postgres.
+        var refilled = false;
+        foreach (var accountId in famousIds.Where((_, i) => !famous[i].Exists).Take(MaxRefillsPerRead))
+            refilled |= await famousRefill.RefilFeedAsync(accountId, cancellationToken);
+
+        if (refilled)
+            famous = await windows.ReadFamousWindowsAsync(famousIds, query.Cursor, want, cancellationToken);
 
         // Only the top of the feed (no cursor) is worth building. A deep scroll reads postgres directly
         if (!personal.Exists && query.Cursor is null && !personal.IsEmpty)

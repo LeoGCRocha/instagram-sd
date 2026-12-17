@@ -9,7 +9,8 @@ namespace Instagram.Application.Follows;
 public sealed class BackfillFamousFollowing(
     IFollowerReader followers,
     IFamousFollowingWriter famousFollowing,
-    IFamousFlagWriter flag) : IBackfillFamousFollowing
+    IFamousFlagWriter flag,
+    IFamousFeedRefil famousRefill) : IBackfillFamousFollowing
 {
     public const int PageSize = 1000;
 
@@ -23,6 +24,9 @@ public sealed class BackfillFamousFollowing(
         if (page.After is null)
         {
             await flag.MarkFamousAsync(page.AccountId, cancellationToken);
+
+            // After the flag (new photos already go to the window), before any follower starts looking for it.
+            await famousRefill.RefilFeedAsync(page.AccountId, cancellationToken);
         }
 
         var ids = await followers.GetFollowerPageAsync(page.AccountId, page.After, PageSize, cancellationToken);

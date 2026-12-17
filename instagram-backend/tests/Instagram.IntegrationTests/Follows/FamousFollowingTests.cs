@@ -97,6 +97,16 @@ public sealed class FamousFollowingTests : IClassFixture<PostgresFixture>, IClas
         Assert.Equal(2, await _redis.SetLengthAsync(RedisKeys.FamousFollowing(follower))); // sentinel + the account
     }
 
+    [Fact]
+    public async Task The_first_backfill_page_builds_the_famous_window()
+    {
+        var graph = await FollowGraph.SeedAsync(_contexts, 3);
+
+        await Backfill.ExecuteAsync(new BecameFamous(graph.AccountId), CancellationToken.None);
+
+        Assert.True(await _redis.KeyExistsAsync(RedisKeys.FamousPosts(graph.AccountId)));
+    }
+
     // ---- return to normal (flow 05) ----
 
     [Fact]
