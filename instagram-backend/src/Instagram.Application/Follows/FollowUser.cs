@@ -9,18 +9,13 @@ public enum FollowOutcome
     UserNotFound,
 }
 
-public interface IFollowUser
-{
-    /// <exception cref="ArgumentException">Invalid ids or a self-follow (domain rule); nothing was written.</exception>
-    Task<FollowOutcome> ExecuteAsync(Guid followerId, Guid followingId, CancellationToken cancellationToken);
-}
-
 /// <summary>
 /// Follows an account. The rules live in the domain (<see cref="UserFollow.Create"/>); the edge, the follower count
 /// and the <see cref="FollowChanged"/> event are written by one statement, so a crash cannot split them.
 /// </summary>
-public sealed class FollowUser(IFollowRepository follows, TimeProvider time) : IFollowUser
+public sealed class FollowUser(IFollowRepository follows, TimeProvider time)
 {
+    /// <exception cref="ArgumentException">Invalid ids or a self-follow (domain rule); nothing was written.</exception>
     public async Task<FollowOutcome> ExecuteAsync(Guid followerId, Guid followingId, CancellationToken cancellationToken)
     {
         var edge = UserFollow.Create(followerId, followingId, time); // throws on self-follow and empty ids

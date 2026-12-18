@@ -32,7 +32,6 @@ builder.Services
         },
     });
 
-builder.Services.AddSingleton(new SqsConsumerOptions { QueueUrl = Required("Sqs:PhotoUploadedQueueUrl") });
-builder.Services.AddHostedService<PhotoUploadWorkerConsumer>();
+builder.Services.AddSqsConsumer<PhotoUploadWorkerConsumer>(Required("Sqs:PhotoUploadedQueueUrl"));
 
 builder.Build().Run();

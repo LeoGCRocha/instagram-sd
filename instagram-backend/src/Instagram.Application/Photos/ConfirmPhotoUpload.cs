@@ -9,7 +9,7 @@ namespace Instagram.Application.Photos;
 /// and a relay publishes it later, so no crash can separate the confirmation from its announcement.
 /// Stateless, so one instance is shared by every concurrent handler.
 /// </summary>
-public sealed class ConfirmPhotoUpload(IPhotoRepository photos, TimeProvider time) : IConfirmPhotoUpload
+public sealed class ConfirmPhotoUpload(IPhotoRepository photos, TimeProvider time)
 {
     public async Task<ConfirmUploadOutcome> ExecuteAsync(
         string objectKey, long uploadedSizeBytes, CancellationToken cancellationToken)

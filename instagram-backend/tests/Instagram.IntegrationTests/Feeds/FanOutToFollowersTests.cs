@@ -15,7 +15,7 @@ public sealed class FanOutToFollowersTests : IClassFixture<PostgresFixture>, ICl
 {
     private readonly ServiceProvider _services;
     private readonly IDbContextFactory<InstagramDbContext> _contexts;
-    private readonly IFanOutToFollowers _fanOut;
+    private readonly FanOutToFollowers _fanOut;
     private readonly IDatabase _redis;
 
     public FanOutToFollowersTests(PostgresFixture postgres, RedisFixture redis)
@@ -26,7 +26,7 @@ public sealed class FanOutToFollowersTests : IClassFixture<PostgresFixture>, ICl
             .AddFeedFanOut()
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         _contexts = _services.GetRequiredService<IDbContextFactory<InstagramDbContext>>();
-        _fanOut = _services.GetRequiredService<IFanOutToFollowers>();
+        _fanOut = _services.GetRequiredService<FanOutToFollowers>();
         _redis = _services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
     }
 

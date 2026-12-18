@@ -278,9 +278,9 @@ public sealed class FamousFollowingTests : IClassFixture<PostgresFixture>, IClas
         Assert.Equal([account], await reader.GetAsync(user, CancellationToken.None));
     }
 
-    private IRevertFamousFollowing Revert => _services.GetRequiredService<IRevertFamousFollowing>();
+    private RevertFamousFollowing Revert => _services.GetRequiredService<RevertFamousFollowing>();
 
-    private IBackfillFamousFollowing Backfill => _services.GetRequiredService<IBackfillFamousFollowing>();
+    private BackfillFamousFollowing Backfill => _services.GetRequiredService<BackfillFamousFollowing>();
 
     private async Task FollowAsync(Guid follower, Guid following)
     {

@@ -6,16 +6,6 @@ namespace Instagram.Infrastructure.Caching;
 
 public sealed class RedisFeedFollowEffects(IConnectionMultiplexer redis) : IFeedFollowEffects
 {
-    // Same guard as RedisFeedWindows: never create a window. ARGV = maxLength, then (score, member) pairs.
-    private const string MergeIfWindowExists = """
-        if redis.call('EXISTS', KEYS[1]) == 0 then return false end
-        for i = 2, #ARGV, 2 do
-            redis.call('ZADD', KEYS[1], ARGV[i], ARGV[i + 1])
-        end
-        redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -(tonumber(ARGV[1]) + 1))
-        return 1
-        """;
-
     public async Task<bool> MergeIntoFeedAsync(
         Guid userId, IReadOnlyCollection<FeedEntry> entries, CancellationToken cancellationToken)
     {
@@ -33,7 +23,7 @@ public sealed class RedisFeedFollowEffects(IConnectionMultiplexer redis) : IFeed
         }
 
         using var result = await redis.GetDatabase()
-            .ScriptEvaluateRespAsync(MergeIfWindowExists, new RedisKey[] { RedisKeys.Feed(userId) }, arguments.ToArray())
+            .ScriptEvaluateRespAsync(LuaScripts.MergeIfWindowExists, new RedisKey[] { RedisKeys.Feed(userId) }, arguments.ToArray())
             .WaitAsync(cancellationToken);
 
         return !result.IsNull;

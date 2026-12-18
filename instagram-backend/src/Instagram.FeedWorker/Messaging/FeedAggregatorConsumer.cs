@@ -8,7 +8,7 @@ using Instagram.Infrastructure.Messaging;
 namespace Instagram.FeedWorker.Messaging;
 
 /// <summary>
-/// Reads PhotoUploaded events and hands them to <see cref="IHandlePhotoUploaded"/>: a famous account writes its own
+/// Reads PhotoUploaded events and hands them to <see cref="HandlePhotoUploaded"/>: a famous account writes its own
 /// window, every other account fans out to its followers' feeds in Redis.
 /// Delivery is at least once and unordered; both are safe because every feed write is idempotent and ordered by score.
 /// </summary>
@@ -16,7 +16,7 @@ public sealed partial class FeedAggregatorConsumer(
     IAmazonSQS sqs,
     SqsConsumerOptions options,
     ILogger<FeedAggregatorConsumer> logger,
-    IHandlePhotoUploaded handler) : SqsConsumer(sqs, options, logger)
+    HandlePhotoUploaded handler) : SqsConsumer(sqs, options, logger)
 {
     protected override async Task HandleAsync(Message message, CancellationToken cancellationToken)
     {

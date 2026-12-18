@@ -9,7 +9,7 @@ public sealed class HandleFollowChanged(
     IFamousFollowingWriter famousFollowing,
     IFeedFollowEffects feeds,
     IAccountPhotoReader photos,
-    IFamousTransitions transitions) : IHandleFollowChanged
+    IFamousTransitions transitions)
 {
     /// <summary>Photos merged into the follower's feed when the followed account is normal (the feed window size).</summary>
     public const int MergeSize = 50;
@@ -48,3 +48,8 @@ public sealed class HandleFollowChanged(
         return new FollowChangedOutcome(famous, became, normal);
     }
 }
+
+/// <param name="AccountWasFamous">Which branch the follower's side took.</param>
+/// <param name="BecameFamous">This call flipped the account to famous (the backfill of flow 04 must follow).</param>
+/// <param name="BecameNormal">This call flipped the account back to normal (the cleanup of flow 05 must follow).</param>
+public readonly record struct FollowChangedOutcome(bool AccountWasFamous, bool BecameFamous, bool BecameNormal = false);

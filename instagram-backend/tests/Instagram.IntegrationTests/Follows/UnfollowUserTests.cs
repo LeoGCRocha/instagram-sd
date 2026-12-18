@@ -98,10 +98,10 @@ public sealed class UnfollowUserTests : IClassFixture<PostgresFixture>, IAsyncLi
     }
 
     private Task<FollowOutcome> FollowAsync(Guid follower, Guid following) =>
-        _services.GetRequiredService<IFollowUser>().ExecuteAsync(follower, following, CancellationToken.None);
+        _services.GetRequiredService<FollowUser>().ExecuteAsync(follower, following, CancellationToken.None);
 
     private Task<UnfollowOutcome> UnfollowAsync(Guid follower, Guid following) =>
-        _services.GetRequiredService<IUnfollowUser>().ExecuteAsync(follower, following, CancellationToken.None);
+        _services.GetRequiredService<UnfollowUser>().ExecuteAsync(follower, following, CancellationToken.None);
 
     private async Task<InstagramDbContext> DbAsync() =>
         await _services.GetRequiredService<IDbContextFactory<InstagramDbContext>>().CreateDbContextAsync();

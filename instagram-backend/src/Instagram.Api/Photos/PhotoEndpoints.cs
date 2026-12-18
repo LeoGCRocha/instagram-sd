@@ -1,9 +1,8 @@
 using Instagram.Api.Feed;
-using Instagram.Application.Feeds;
+using Instagram.Api.Http;
 using Instagram.Application.Photos.Download;
 using Instagram.Application.Photos.Search;
 using Instagram.Application.Photos.Upload;
-using Instagram.Domain;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,47 +20,27 @@ public static class PhotoEndpoints
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
 
-    /// <summary>TEMPORARY identity until auth exists. Replace <see cref="CurrentUser"/> only; the endpoint stays.</summary>
-    public const string UserIdHeader = "X-User-Id";
-
     public static IEndpointRouteBuilder MapPhotoEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/photos", CreateAsync);
-        app.MapGet("/photos", SearchAsync);
-        app.MapGet("/photos/{id:guid}/download", DownloadAsync);
+        var photos = app.MapGroup("/photos");
+
+        photos.MapPost("/", CreateAsync).AddEndpointFilter<RequireUserFilter>().AddEndpointFilter<DomainValidationFilter>();
+
+        // Public reads (no identity needed): anyone can search titles and get a short-lived link to an Uploaded photo.
+        photos.MapGet("/", SearchAsync).AddEndpointFilter<DomainValidationFilter>();
+        photos.MapGet("/{id:guid}/download", DownloadAsync);
         return app;
     }
 
-    // Public reads (no identity needed): anyone can search titles and get a short-lived link to an Uploaded photo.
     private static async Task<Results<Ok<FeedResponse>, ValidationProblem>> SearchAsync(
-        string? title, string? cursor, int? limit, ISearchPhotos useCase, CancellationToken cancellationToken)
+        string? title, string? cursor, int? limit, SearchPhotos useCase, CancellationToken cancellationToken)
     {
-        FeedCursor? after = null;
-        if (cursor is not null)
+        if (!Paging.TryParse(cursor, limit, out var after, out var pageSize, out var problem))
         {
-            if (!FeedCursor.TryParse(cursor, out var parsed))
-            {
-                return Invalid(nameof(cursor), "The cursor is not valid.");
-            }
-
-            after = parsed;
+            return problem!;
         }
 
-        var pageSize = limit ?? FeedLimits.DefaultPageSize;
-        if (pageSize is < 1 or > FeedLimits.MaxPageSize)
-        {
-            return Invalid(nameof(limit), $"Must be between 1 and {FeedLimits.MaxPageSize}.");
-        }
-
-        FeedPage page;
-        try
-        {
-            page = await useCase.ExecuteAsync(title ?? string.Empty, after, pageSize, cancellationToken);
-        }
-        catch (ArgumentException e) // title too short or too long: nothing was read
-        {
-            return Invalid(e.ParamName ?? nameof(title), e.Message);
-        }
+        var page = await useCase.ExecuteAsync(title ?? string.Empty, after, pageSize, cancellationToken);
 
         return TypedResults.Ok(new FeedResponse(
             [.. page.Items.Select(i => new FeedItemResponse(i.PhotoId, i.OwnerId, i.Title, i.Description, i.CreatedAt))],
@@ -69,7 +48,7 @@ public static class PhotoEndpoints
     }
 
     private static async Task<Results<Ok<DownloadPhotoResponse>, ProblemHttpResult>> DownloadAsync(
-        Guid id, IGetPhotoDownload useCase, CancellationToken cancellationToken)
+        Guid id, GetPhotoDownload useCase, CancellationToken cancellationToken)
     {
         var download = await useCase.ExecuteAsync(id, cancellationToken);
 
@@ -81,31 +60,18 @@ public static class PhotoEndpoints
     private static async Task<Results<Created<CreatePhotoResponse>, Ok<CreatePhotoResponse>, ProblemHttpResult, ValidationProblem>> CreateAsync(
         CreatePhotoBody body,
         [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
-        HttpRequest http,
-        IRequestPhotoUpload useCase,
+        HttpContext http,
+        RequestPhotoUpload useCase,
         CancellationToken cancellationToken)
     {
-        if (CurrentUser(http) is not { } ownerId)
-        {
-            return TypedResults.Problem($"Missing or invalid {UserIdHeader} header.", statusCode: StatusCodes.Status401Unauthorized);
-        }
-
         if (string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            return Invalid(IdempotencyKeyHeader, "The header is required: retries must send the same key.");
+            return Problems.Invalid(IdempotencyKeyHeader, "The header is required: retries must send the same key.");
         }
 
-        RequestPhotoUploadResult result;
-        try
-        {
-            result = await useCase.ExecuteAsync(
-                new RequestPhotoUploadCommand(ownerId, idempotencyKey, body.Title, body.Description, body.ContentType, body.SizeBytes),
-                cancellationToken);
-        }
-        catch (ArgumentException e) // domain validation (Photo.Create, PhotoUploadRequest.Create): nothing was written
-        {
-            return Invalid(e.ParamName ?? "request", e.Message);
-        }
+        var result = await useCase.ExecuteAsync(
+            new RequestPhotoUploadCommand(http.UserId(), idempotencyKey, body.Title, body.Description, body.ContentType, body.SizeBytes),
+            cancellationToken);
 
         return result.Outcome switch
         {
@@ -118,12 +84,6 @@ public static class PhotoEndpoints
             _ => throw new InvalidOperationException($"Unexpected outcome {result.Outcome}."),
         };
     }
-
-    internal static Guid? CurrentUser(HttpRequest http) =>
-        Guid.TryParse(http.Headers[UserIdHeader], out var id) && id != Guid.Empty ? id : null;
-
-    private static ValidationProblem Invalid(string field, string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 
     // Replayed and Created carry the same body; the signed Content-Type is the one the photo was created with.
     private static CreatePhotoResponse Response(RequestPhotoUploadResult result, CreatePhotoBody body) =>

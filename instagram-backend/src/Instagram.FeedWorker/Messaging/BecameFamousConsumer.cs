@@ -16,13 +16,13 @@ public sealed partial class BecameFamousConsumer : SqsConsumer
     private readonly IAmazonSQS _queue;
     private readonly string _queueUrl;
     private readonly ILogger<BecameFamousConsumer> _log; // the [LoggerMessage] generator needs an ILogger field
-    private readonly IBackfillFamousFollowing _backfill;
+    private readonly BackfillFamousFollowing _backfill;
 
     public BecameFamousConsumer(
         IAmazonSQS sqs,
         SqsConsumerOptions options,
         ILogger<BecameFamousConsumer> logger,
-        IBackfillFamousFollowing backfill) : base(sqs, options, logger)
+        BackfillFamousFollowing backfill) : base(sqs, options, logger)
     {
         (_queue, _queueUrl, _log, _backfill) = (sqs, options.QueueUrl, logger, backfill);
     }

@@ -1,4 +1,4 @@
-using Instagram.Api.Photos;
+using Instagram.Api.Http;
 using Instagram.Application.Follows;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -8,30 +8,20 @@ public static class FollowEndpoints
 {
     public static IEndpointRouteBuilder MapFollowEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/users/{id:guid}/follow", FollowAsync);
-        app.MapPost("/users/{id:guid}/unfollow", UnfollowAsync);
+        var follows = app.MapGroup("/users/{id:guid}")
+            .AddEndpointFilter<RequireUserFilter>()
+            .AddEndpointFilter<DomainValidationFilter>();
+
+        follows.MapPost("/follow", FollowAsync);
+        follows.MapPost("/unfollow", UnfollowAsync);
         return app;
     }
 
     // 204 for a new follow and for a repeat: the client cannot tell, and does not need to (idempotent).
-    private static async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> FollowAsync(
-        Guid id, HttpRequest http, IFollowUser useCase, CancellationToken cancellationToken)
+    private static async Task<Results<NoContent, ProblemHttpResult>> FollowAsync(
+        Guid id, HttpContext http, FollowUser useCase, CancellationToken cancellationToken)
     {
-        if (PhotoEndpoints.CurrentUser(http) is not { } followerId)
-        {
-            return TypedResults.Problem(
-                $"Missing or invalid {PhotoEndpoints.UserIdHeader} header.", statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        FollowOutcome outcome;
-        try
-        {
-            outcome = await useCase.ExecuteAsync(followerId, id, cancellationToken);
-        }
-        catch (ArgumentException e) // domain rule (self-follow): nothing was written
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { [e.ParamName ?? "id"] = [e.Message] });
-        }
+        var outcome = await useCase.ExecuteAsync(http.UserId(), id, cancellationToken);
 
         return outcome switch
         {
@@ -42,23 +32,10 @@ public static class FollowEndpoints
     }
 
     // 204 whether or not an edge existed (unknown account included): idempotent, nothing to tell the client.
-    private static async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> UnfollowAsync(
-        Guid id, HttpRequest http, IUnfollowUser useCase, CancellationToken cancellationToken)
+    private static async Task<NoContent> UnfollowAsync(
+        Guid id, HttpContext http, UnfollowUser useCase, CancellationToken cancellationToken)
     {
-        if (PhotoEndpoints.CurrentUser(http) is not { } followerId)
-        {
-            return TypedResults.Problem(
-                $"Missing or invalid {PhotoEndpoints.UserIdHeader} header.", statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        try
-        {
-            await useCase.ExecuteAsync(followerId, id, cancellationToken);
-        }
-        catch (ArgumentException e) // domain rule (self-unfollow): nothing was written
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { [e.ParamName ?? "id"] = [e.Message] });
-        }
+        await useCase.ExecuteAsync(http.UserId(), id, cancellationToken);
 
         return TypedResults.NoContent();
     }

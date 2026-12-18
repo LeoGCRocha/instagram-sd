@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Caching\Scripts\*.lua" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Instagram.Application\Instagram.Application.csproj" />
   </ItemGroup>
   <ItemGroup>

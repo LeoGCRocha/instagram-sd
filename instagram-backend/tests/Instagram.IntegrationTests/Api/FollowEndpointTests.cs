@@ -1,4 +1,5 @@
 using System.Net;
+using Instagram.Api.Http;
 using Instagram.Api.Photos;
 using Instagram.Domain;
 using Instagram.Infrastructure.Persistence;
@@ -111,7 +112,7 @@ public sealed class FollowEndpointTests : IClassFixture<PostgresFixture>, IDispo
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
         if (userId is not null)
         {
-            request.Headers.Add(PhotoEndpoints.UserIdHeader, userId.ToString());
+            request.Headers.Add(CurrentUser.HeaderName, userId.ToString());
         }
 
         return await _http.SendAsync(request);

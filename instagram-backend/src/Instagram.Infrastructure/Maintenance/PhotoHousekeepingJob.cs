@@ -7,7 +7,7 @@ namespace Instagram.Infrastructure.Maintenance;
 
 /// <summary>Runs the housekeeping pass on a timer. A failed pass is logged and retried on the next tick.</summary>
 public sealed partial class PhotoHousekeepingJob(
-    IRunPhotoHousekeeping housekeeping, PhotoHousekeepingJobOptions options, ILogger<PhotoHousekeepingJob> logger) : BackgroundService
+    RunPhotoHousekeeping housekeeping, PhotoHousekeepingJobOptions options, ILogger<PhotoHousekeepingJob> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

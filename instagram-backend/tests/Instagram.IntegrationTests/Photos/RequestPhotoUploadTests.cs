@@ -136,7 +136,7 @@ public sealed class RequestPhotoUploadTests : IClassFixture<PostgresFixture>, IA
         new(owner, key, "sunset", null, "image/jpeg", 2_000);
 
     private async Task<RequestPhotoUploadResult> RequestAsync(RequestPhotoUploadCommand command) =>
-        await _services.GetRequiredService<IRequestPhotoUpload>().ExecuteAsync(command, CancellationToken.None);
+        await _services.GetRequiredService<RequestPhotoUpload>().ExecuteAsync(command, CancellationToken.None);
 
     private async Task<Guid> SeedUserAsync()
     {

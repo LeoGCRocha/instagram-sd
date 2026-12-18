@@ -11,7 +11,7 @@ namespace Instagram.Application.Feeds;
 public sealed class HandlePhotoUploaded(
     IFamousAccountReader accounts,
     IFeedWindows windows,
-    IFanOutToFollowers fanOut) : IHandlePhotoUploaded
+    FanOutToFollowers fanOut)
 {
     public async Task<PhotoUploadedOutcome> ExecuteAsync(PhotoUploaded photo, CancellationToken cancellationToken)
     {
@@ -28,3 +28,10 @@ public sealed class HandlePhotoUploaded(
             AccountWasFamous: false, result.Followers, result.FeedsWritten, WindowWritten: false);
     }
 }
+
+/// <param name="AccountWasFamous">Which branch ran.</param>
+/// <param name="Followers">Followers visited (fan-out branch only).</param>
+/// <param name="FeedsWritten">Feeds written (fan-out branch only).</param>
+/// <param name="WindowWritten">The famous window existed and got the photo (famous branch only).</param>
+public readonly record struct PhotoUploadedOutcome(
+    bool AccountWasFamous, int Followers, int FeedsWritten, bool WindowWritten);

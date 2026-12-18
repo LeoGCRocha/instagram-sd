@@ -1,4 +1,5 @@
 using System.Net;
+using Instagram.Api.Http;
 using Instagram.Api.Photos;
 using Instagram.Application.Feeds;
 using Instagram.Domain;
@@ -65,7 +66,7 @@ public sealed class GetFeedEndpointTests : IClassFixture<PostgresFixture>, IClas
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (userId is not null)
         {
-            request.Headers.Add(PhotoEndpoints.UserIdHeader, userId.ToString());
+            request.Headers.Add(CurrentUser.HeaderName, userId.ToString());
         }
 
         return await _http.SendAsync(request);

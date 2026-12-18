@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Instagram.Api.Http;
 using Instagram.Api.Photos;
 using Instagram.Domain;
 using Instagram.Infrastructure.Persistence;
@@ -104,7 +105,7 @@ public sealed class PostPhotosEndpointTests : IClassFixture<PostgresFixture>, ID
         using var request = new HttpRequestMessage(HttpMethod.Post, "/photos") { Content = JsonContent.Create(body) };
         if (userId is not null)
         {
-            request.Headers.Add(PhotoEndpoints.UserIdHeader, userId.ToString());
+            request.Headers.Add(CurrentUser.HeaderName, userId.ToString());
         }
 
         if (idempotencyKey is not null)

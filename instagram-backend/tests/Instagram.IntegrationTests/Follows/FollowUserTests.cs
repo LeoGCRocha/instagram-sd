@@ -107,7 +107,7 @@ public sealed class FollowUserTests : IClassFixture<PostgresFixture>, IAsyncLife
     }
 
     private Task<FollowOutcome> FollowAsync(Guid follower, Guid following) =>
-        _services.GetRequiredService<IFollowUser>().ExecuteAsync(follower, following, CancellationToken.None);
+        _services.GetRequiredService<FollowUser>().ExecuteAsync(follower, following, CancellationToken.None);
 
     private async Task<InstagramDbContext> DbAsync() =>
         await _services.GetRequiredService<IDbContextFactory<InstagramDbContext>>().CreateDbContextAsync();

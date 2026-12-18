@@ -2,7 +2,11 @@ using Instagram.Domain;
 
 namespace Instagram.Application.Photos.Upload;
 
-public sealed class RequestPhotoUpload(IPhotoRepository photos, IUploadUrlSigner signer, TimeProvider time) : IRequestPhotoUpload
+/// <summary>
+/// Creates a Pending photo and returns where to PUT its bytes. Idempotent per (owner, idempotency key):
+/// a retry, even one racing the original, gets the same photo back and never creates a second one.
+/// </summary>
+public sealed class RequestPhotoUpload(IPhotoRepository photos, IUploadUrlSigner signer, TimeProvider time)
 {
     public async Task<RequestPhotoUploadResult> ExecuteAsync(RequestPhotoUploadCommand command, CancellationToken cancellationToken)
     {

@@ -11,7 +11,7 @@ public sealed partial class FollowChangedConsumer(
     IAmazonSQS sqs,
     SqsConsumerOptions options,
     ILogger<FollowChangedConsumer> logger,
-    IHandleFollowChanged handler) : SqsConsumer(sqs, options, logger)
+    HandleFollowChanged handler) : SqsConsumer(sqs, options, logger)
 {
     protected override async Task HandleAsync(Message message, CancellationToken cancellationToken)
     {

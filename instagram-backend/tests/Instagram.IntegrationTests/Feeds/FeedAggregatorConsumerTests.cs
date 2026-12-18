@@ -63,7 +63,7 @@ public sealed class FeedAggregatorConsumerTests
             _aws.Sqs,
             new SqsConsumerOptions { QueueUrl = _queueUrl, WaitTimeSeconds = 1, RetryBaseDelay = TimeSpan.FromSeconds(1) },
             NullLogger<FeedAggregatorConsumer>.Instance,
-            _services.GetRequiredService<IHandlePhotoUploaded>());
+            _services.GetRequiredService<HandlePhotoUploaded>());
         await _consumer.StartAsync(CancellationToken.None);
     }
 

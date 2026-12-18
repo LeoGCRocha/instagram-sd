@@ -11,7 +11,7 @@ public sealed class PhotoUploadWorkerConsumer(
     IAmazonSQS sqs,
     SqsConsumerOptions options,
     ILogger<PhotoUploadWorkerConsumer> logger,
-    IConfirmPhotoUpload confirmUpload) : SqsConsumer(sqs, options, logger)
+    ConfirmPhotoUpload confirmUpload) : SqsConsumer(sqs, options, logger)
 {
     private const string ObjectCreatedPrefix = "ObjectCreated:";
 

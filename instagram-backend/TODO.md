@@ -27,6 +27,9 @@ Done in this pass:
   and SQS, `X-Trace-Id` response header.
 - The API had no `ConnectionStrings:Redis` in `appsettings.Development.json` and could not start; fixed.
 - 8 ADRs in `docs/adr`, a README, and `AGENTS.md` brought up to date.
+- Cleanup: interfaces only for ports and boundaries (use cases are concrete classes now); endpoint filters for identity
+  (`RequireUserFilter`) and domain validation (`DomainValidationFilter`) instead of per-endpoint code; `GetFeed` split into
+  named steps; `AddSqsConsumer<T>` for the consumers; the Redis Lua scripts live in `Caching/Scripts/*.lua`.
 
 ## What is left
 

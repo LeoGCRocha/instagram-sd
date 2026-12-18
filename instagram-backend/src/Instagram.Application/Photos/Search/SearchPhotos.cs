@@ -3,11 +3,15 @@ using Instagram.Domain;
 
 namespace Instagram.Application.Photos.Search;
 
-public sealed class SearchPhotos(IPhotoSearchReader reader) : ISearchPhotos
+public sealed class SearchPhotos(IPhotoSearchReader reader)
 {
     /// <summary>Below three characters a trigram index has nothing to match, and the scan would read the whole table.</summary>
     public const int MinTitleLength = 3;
 
+    /// <summary>
+    /// One page of matches. Throws <see cref="ArgumentException"/> when the title is shorter than
+    /// <see cref="SearchPhotos.MinTitleLength"/> or longer than <see cref="PhotoLimits.MaxTitleLength"/>.
+    /// </summary>
     public async Task<FeedPage> ExecuteAsync(string title, FeedCursor? after, int limit, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);

@@ -94,7 +94,7 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 ## Working agreements
 
 - Before using a library API, check current docs (Context7).
-- Depend on interfaces, not concrete classes: inject ports and use-case interfaces by constructor (`IConfirmPhotoUpload`, `IPhotoRepository`). Handlers never take `IServiceScopeFactory` or call `GetRequiredService`; background workers get singleton-safe services, with data access through `IDbContextFactory`.
+- Interfaces are for ports and boundaries (`IPhotoRepository`, `IFeedWindows`, `IUploadUrlSigner`): anything with I/O, a second implementation or a decorator. Use cases are concrete sealed classes that hosts inject directly (`ConfirmPhotoUpload`, `GetFeed`); add an interface only when something needs to substitute one. Handlers never take `IServiceScopeFactory` or call `GetRequiredService`; background workers get singleton-safe services, with data access through `IDbContextFactory`.
 - Cover each owner-implemented path with a failing test first when asked to scaffold it.
 - Record non-obvious decisions as short ADRs in `docs/adr/`.
 - Report outcomes with evidence: command output for builds, tests, and benchmarks.

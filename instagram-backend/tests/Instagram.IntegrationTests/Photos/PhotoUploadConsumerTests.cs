@@ -67,7 +67,7 @@ public sealed class PhotoUploadConsumerTests : IClassFixture<FlociFixture>, ICla
             _aws.Sqs,
             new SqsConsumerOptions { QueueUrl = _queueUrl, WaitTimeSeconds = 1, RetryBaseDelay = TimeSpan.FromSeconds(1) },
             NullLogger<PhotoUploadWorkerConsumer>.Instance,
-            _services.GetRequiredService<IConfirmPhotoUpload>());
+            _services.GetRequiredService<ConfirmPhotoUpload>());
         await _consumer.StartAsync(CancellationToken.None);
 
         // The relay is what moves the recorded PhotoUploaded events to the feed-aggregator queue.

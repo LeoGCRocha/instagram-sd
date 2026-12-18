@@ -29,7 +29,7 @@ public sealed class FeedScenario : IAsyncDisposable
     }
 
     public IServiceProvider Services => _services;
-    public IGetFeed GetFeed => _services.GetRequiredService<IGetFeed>();
+    public GetFeed GetFeed => _services.GetRequiredService<GetFeed>();
     public IFeedRebuilder Rebuilder => _services.GetRequiredService<IFeedRebuilder>();
     public IDatabase Redis => _services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
     public IDbContextFactory<InstagramDbContext> Contexts => _services.GetRequiredService<IDbContextFactory<InstagramDbContext>>();

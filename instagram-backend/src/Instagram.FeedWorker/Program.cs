@@ -29,27 +29,11 @@ builder.Services
     .AddFamousFlagCache()
     .AddSqsClient(configuration);
 
-// Two consumers, two queues: each gets its own options.
-builder.Services.AddHostedService(sp => new FeedAggregatorConsumer(
-    sp.GetRequiredService<IAmazonSQS>(),
-    new SqsConsumerOptions { QueueUrl = Required("Sqs:FeedAggregatorQueueUrl") },
-    sp.GetRequiredService<ILogger<FeedAggregatorConsumer>>(),
-    sp.GetRequiredService<IHandlePhotoUploaded>()));
-builder.Services.AddHostedService(sp => new FollowChangedConsumer(
-    sp.GetRequiredService<IAmazonSQS>(),
-    new SqsConsumerOptions { QueueUrl = Required("Sqs:FollowChangedQueueUrl") },
-    sp.GetRequiredService<ILogger<FollowChangedConsumer>>(),
-    sp.GetRequiredService<IHandleFollowChanged>()));
-builder.Services.AddHostedService(sp => new BecameFamousConsumer(
-    sp.GetRequiredService<IAmazonSQS>(),
-    new SqsConsumerOptions { QueueUrl = Required("Sqs:BecameFamousQueueUrl") },
-    sp.GetRequiredService<ILogger<BecameFamousConsumer>>(),
-    sp.GetRequiredService<IBackfillFamousFollowing>()));
-
-builder.Services.AddHostedService(sp => new BecameNormalConsumer(
-    sp.GetRequiredService<IAmazonSQS>(),
-    new SqsConsumerOptions { QueueUrl = Required("Sqs:BecameNormalQueueUrl") },
-    sp.GetRequiredService<ILogger<BecameNormalConsumer>>(),
-    sp.GetRequiredService<IRevertFamousFollowing>()));
+// One consumer per queue; each gets its own options and its handler from the container.
+builder.Services
+    .AddSqsConsumer<FeedAggregatorConsumer>(Required("Sqs:FeedAggregatorQueueUrl"))
+    .AddSqsConsumer<FollowChangedConsumer>(Required("Sqs:FollowChangedQueueUrl"))
+    .AddSqsConsumer<BecameFamousConsumer>(Required("Sqs:BecameFamousQueueUrl"))
+    .AddSqsConsumer<BecameNormalConsumer>(Required("Sqs:BecameNormalQueueUrl"));
 
 builder.Build().Run();

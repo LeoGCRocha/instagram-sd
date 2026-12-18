@@ -7,7 +7,7 @@ namespace Instagram.Infrastructure.Maintenance;
 public static class MaintenanceServiceCollectionExtensions
 {
     /// <summary>
-    /// Runs <see cref="IRunPhotoHousekeeping"/> on a timer inside the host. Needs persistence from the host.
+    /// Runs <see cref="RunPhotoHousekeeping"/> on a timer inside the host. Needs persistence from the host.
     /// Several replicas may run it: the statements skip rows another replica holds.
     /// </summary>
     public static IServiceCollection AddPhotoHousekeepingJob(

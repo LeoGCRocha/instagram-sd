@@ -37,7 +37,7 @@ public sealed class PhotoHousekeepingTests : IClassFixture<PostgresFixture>, IAs
 
     public async Task DisposeAsync() => await _services.DisposeAsync();
 
-    private IRunPhotoHousekeeping Job => _services.GetRequiredService<IRunPhotoHousekeeping>();
+    private RunPhotoHousekeeping Job => _services.GetRequiredService<RunPhotoHousekeeping>();
 
     [Fact]
     public async Task A_pending_photo_past_the_expiry_becomes_Error_and_everything_else_is_untouched()

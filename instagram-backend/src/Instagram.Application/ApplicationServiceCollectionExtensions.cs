@@ -18,7 +18,7 @@ public static class ApplicationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<IConfirmPhotoUpload, ConfirmPhotoUpload>();
+        services.AddSingleton<ConfirmPhotoUpload, ConfirmPhotoUpload>();
 
         return services;
     }
@@ -31,8 +31,8 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IFanOutToFollowers, FanOutToFollowers>();
-        services.AddSingleton<IHandlePhotoUploaded, HandlePhotoUploaded>();
+        services.AddSingleton<FanOutToFollowers, FanOutToFollowers>();
+        services.AddSingleton<HandlePhotoUploaded, HandlePhotoUploaded>();
 
         return services;
     }
@@ -43,7 +43,7 @@ public static class ApplicationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<IRequestPhotoUpload, RequestPhotoUpload>();
+        services.AddSingleton<RequestPhotoUpload, RequestPhotoUpload>();
 
         return services;
     }
@@ -55,7 +55,7 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IHandleFollowChanged, HandleFollowChanged>();
+        services.AddSingleton<HandleFollowChanged, HandleFollowChanged>();
 
         return services;
     }
@@ -65,7 +65,7 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IBackfillFamousFollowing, BackfillFamousFollowing>();
+        services.AddSingleton<BackfillFamousFollowing, BackfillFamousFollowing>();
 
         return services;
     }
@@ -75,7 +75,7 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IRevertFamousFollowing, RevertFamousFollowing>();
+        services.AddSingleton<RevertFamousFollowing, RevertFamousFollowing>();
 
         return services;
     }
@@ -88,8 +88,8 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<ISearchPhotos, SearchPhotos>();
-        services.AddSingleton<IGetPhotoDownload, GetPhotoDownload>();
+        services.AddSingleton<SearchPhotos, SearchPhotos>();
+        services.AddSingleton<GetPhotoDownload, GetPhotoDownload>();
 
         return services;
     }
@@ -101,7 +101,7 @@ public static class ApplicationServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(policy ?? new PhotoHousekeepingPolicy());
-        services.AddSingleton<IRunPhotoHousekeeping, RunPhotoHousekeeping>();
+        services.AddSingleton<RunPhotoHousekeeping, RunPhotoHousekeeping>();
 
         return services;
     }
@@ -111,7 +111,7 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IRegisterUser, RegisterUser>();
+        services.AddSingleton<RegisterUser, RegisterUser>();
 
         return services;
     }
@@ -122,8 +122,8 @@ public static class ApplicationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<IFollowUser, FollowUser>();
-        services.AddSingleton<IUnfollowUser, UnfollowUser>();
+        services.AddSingleton<FollowUser, FollowUser>();
+        services.AddSingleton<UnfollowUser, UnfollowUser>();
 
         return services;
     }
@@ -136,7 +136,7 @@ public static class ApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IGetFeed, GetFeed>();
+        services.AddSingleton<GetFeed, GetFeed>();
 
         return services;
     }

@@ -7,7 +7,7 @@ namespace Instagram.Application.Feeds;
 /// feed that already exists. Safe to run again after a crash, because each write is idempotent and independent of
 /// arrival order, so no progress needs to be saved. The famous-account decision is not here yet; it will wrap this.
 /// </summary>
-public sealed class FanOutToFollowers(IFollowerReader followers, IFeedWindows windows) : IFanOutToFollowers
+public sealed class FanOutToFollowers(IFollowerReader followers, IFeedWindows windows)
 {
     /// <summary>Followers per page and per Redis batch.</summary>
     public const int PageSize = 1000;

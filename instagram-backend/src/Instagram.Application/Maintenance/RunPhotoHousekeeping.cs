@@ -1,10 +1,10 @@
 namespace Instagram.Application.Maintenance;
 
 public sealed class RunPhotoHousekeeping(IPhotoHousekeeping housekeeping, PhotoHousekeepingPolicy policy, TimeProvider time)
-    : IRunPhotoHousekeeping
 {
     public const string ExpiredReason = "upload expired";
 
+    /// <summary>One full pass: every batch until nothing old is left. Safe to run in several replicas and to repeat.</summary>
     public async Task<HousekeepingResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
@@ -33,3 +33,5 @@ public sealed class RunPhotoHousekeeping(IPhotoHousekeeping housekeeping, PhotoH
         return total;
     }
 }
+
+public sealed record HousekeepingResult(int ExpiredPhotos, int DeletedRequests);

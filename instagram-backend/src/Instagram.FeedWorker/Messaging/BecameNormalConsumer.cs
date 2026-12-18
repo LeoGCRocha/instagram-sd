@@ -14,7 +14,7 @@ public sealed partial class BecameNormalConsumer(
     IAmazonSQS sqs,
     SqsConsumerOptions options,
     ILogger<BecameNormalConsumer> logger,
-    IRevertFamousFollowing revert) : SqsConsumer(sqs, options, logger)
+    RevertFamousFollowing revert) : SqsConsumer(sqs, options, logger)
 {
     private readonly ILogger<BecameNormalConsumer> _log = logger; // the [LoggerMessage] generator needs an ILogger field
 

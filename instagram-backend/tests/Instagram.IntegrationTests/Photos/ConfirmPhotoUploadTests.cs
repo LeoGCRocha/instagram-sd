@@ -137,7 +137,7 @@ public sealed class ConfirmPhotoUploadTests : IClassFixture<PostgresFixture>, IA
     private async Task<ConfirmUploadOutcome> ConfirmAsync(string objectKey, long size)
     {
         await using var scope = _services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IConfirmPhotoUpload>()
+        return await scope.ServiceProvider.GetRequiredService<ConfirmPhotoUpload>()
             .ExecuteAsync(objectKey, size, CancellationToken.None);
     }
 

@@ -7,16 +7,6 @@ namespace Instagram.Infrastructure.Caching;
 
 public sealed class RedisFeedWindows(IConnectionMultiplexer redis) : IFeedWindows
 {
-    // One atomic step per window: skip when the window does not exist (reply nil), otherwise add the photo and keep
-    // only the newest N (trim by rank drops the lowest scores, which are the oldest photos). The write never
-    // touches the key's TTL, so writes cannot keep an inactive user's feed alive.
-    private const string AddIfWindowExists = """
-        if redis.call('EXISTS', KEYS[1]) == 0 then return false end
-        redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
-        redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -(tonumber(ARGV[3]) + 1))
-        return 1
-        """;
-
     public async Task<int> AddToFeedsAsync(
         IReadOnlyCollection<Guid> userIds, PhotoUploaded photo, CancellationToken cancellationToken)
     {
@@ -36,7 +26,7 @@ public sealed class RedisFeedWindows(IConnectionMultiplexer redis) : IFeedWindow
         // never stops until reach the last command.
         var pending = userIds
             .Select(userId => batch.ScriptEvaluateRespAsync(
-                AddIfWindowExists, new RedisKey[] { RedisKeys.Feed(userId) }, arguments))
+                LuaScripts.AddIfWindowExists, new RedisKey[] { RedisKeys.Feed(userId) }, arguments))
             .ToArray();
         batch.Execute(); // sends every command together: one round trip for the whole batch
 
@@ -63,7 +53,7 @@ public sealed class RedisFeedWindows(IConnectionMultiplexer redis) : IFeedWindow
 
         using var result = await redis.GetDatabase()
             .ScriptEvaluateRespAsync(
-                AddIfWindowExists,
+                LuaScripts.AddIfWindowExists,
                 new RedisKey[] { RedisKeys.FamousPosts(accountId) },
                 ArgumentsOf(photo, RedisKeys.FamousPostsMaxLength))
             .WaitAsync(cancellationToken);

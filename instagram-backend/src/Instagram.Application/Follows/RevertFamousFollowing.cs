@@ -13,7 +13,7 @@ public sealed class RevertFamousFollowing(
     IFollowerReader followers,
     IFamousFollowingWriter famousFollowing,
     IFeedFollowEffects feeds,
-    IFamousFlagWriter flag) : IRevertFamousFollowing
+    IFamousFlagWriter flag)
 {
     public const int PageSize = 1000;
 
@@ -57,3 +57,7 @@ public sealed class RevertFamousFollowing(
         return new RevertResult(total, Stopped: false);
     }
 }
+
+/// <param name="Followers">Followers cleaned up.</param>
+/// <param name="Stopped">The account is famous again, so nothing was written.</param>
+public readonly record struct RevertResult(int Followers, bool Stopped);
