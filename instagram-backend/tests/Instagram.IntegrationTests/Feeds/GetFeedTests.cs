@@ -99,6 +99,43 @@ public sealed class GetFeedTests : IClassFixture<PostgresFixture>, IClassFixture
     }
 
     [Fact]
+    public async Task A_full_personal_window_cannot_be_skipped_by_famous_entries_older_than_it()
+    {
+        // Personal window = minutes 1..50 (full); minutes 51..60 exist only in Postgres. The famous window holds
+        // minutes 61..90. Past the cursor the merge of both windows is long enough to fill a page, yet it would
+        // jump from minute 50 to 61 and silently drop the ten photos in between.
+        var reader = await _s.UserAsync();
+        var normal = await _s.UserAsync();
+        var famous = await _s.UserAsync();
+        await _s.FollowAsync(reader, normal);
+        await _s.FollowAsync(reader, famous);
+        var expected = new List<Guid>();
+        for (var minutes = 1; minutes <= 60; minutes++)
+        {
+            expected.Add((await _s.UploadedPhotoAsync(normal, minutesAgo: minutes)).Id);
+        }
+
+        for (var minutes = 61; minutes <= 90; minutes++)
+        {
+            expected.Add((await _s.UploadedPhotoAsync(famous, minutesAgo: minutes)).Id);
+        }
+
+        await _s.Redis.SetAddAsync(RedisKeys.FamousFollowing(reader.Id), [famous.Id.ToString(), RedisKeys.FamousFollowingSentinel]);
+
+        var seen = new List<Guid>();
+        FeedCursor? cursor = null;
+        do
+        {
+            var page = await _s.GetFeed.ExecuteAsync(new GetFeedQuery(reader.Id, cursor, 20), default);
+            seen.AddRange(page.Items.Select(i => i.PhotoId));
+            cursor = page.Next;
+        }
+        while (cursor is not null);
+
+        Assert.Equal(expected, seen);
+    }
+
+    [Fact]
     public async Task A_user_with_nothing_to_show_gets_an_empty_page_and_a_short_negative_marker()
     {
         var reader = await _s.UserAsync();

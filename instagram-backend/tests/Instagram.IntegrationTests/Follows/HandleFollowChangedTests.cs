@@ -19,11 +19,11 @@ public sealed class HandleFollowChangedTests
     }
 
     [Fact]
-    public async Task Follow_of_a_famous_account_adds_it_to_famousFollowing_only()
+    public async Task Follow_of_a_famous_account_adds_it_to_famousFollowing_and_clears_the_empty_marker()
     {
         await RunAsync(FollowChangeKind.Follow, famous: true);
 
-        Assert.Equal(["add"], _fake.Calls.Where(c => c is not ("flip" or "normal")));
+        Assert.Equal(["add", "clear-empty"], _fake.Calls.Where(c => c is not ("flip" or "normal")));
     }
 
     [Fact]

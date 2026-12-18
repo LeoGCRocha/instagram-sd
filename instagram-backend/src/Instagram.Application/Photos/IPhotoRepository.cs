@@ -5,6 +5,8 @@ namespace Instagram.Application.Photos;
 
 public interface IPhotoRepository
 {
+    Task<Photo?> FindByIdAsync(Guid photoId, CancellationToken cancellationToken);
+
     Task<Photo?> FindByObjectKeyAsync(string objectKey, CancellationToken cancellationToken);
 
     /// <summary>

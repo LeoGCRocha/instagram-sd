@@ -7,9 +7,12 @@ using Instagram.Infrastructure.Aws;
 using Instagram.Infrastructure.Caching;
 using Instagram.Infrastructure.Messaging;
 using Instagram.Infrastructure.Persistence;
+using Instagram.Infrastructure.Telemetry;
 
 var builder = Host.CreateApplicationBuilder(args);
 var configuration = builder.Configuration;
+
+builder.AddInstagramTelemetry("instagram-feed-worker");
 
 string Required(string key) =>
     configuration[key] is { Length: > 0 } value ? value : throw new InvalidOperationException($"Missing configuration '{key}'.");

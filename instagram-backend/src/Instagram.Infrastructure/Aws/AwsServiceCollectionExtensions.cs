@@ -1,6 +1,7 @@
 using System.Globalization;
 using Amazon.Runtime;
 using Amazon.S3;
+using Instagram.Application.Photos.Download;
 using Instagram.Application.Photos.Upload;
 using Amazon.SQS;
 using Microsoft.Extensions.Configuration;
@@ -33,7 +34,7 @@ public static class AwsServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the pre-signed upload signer. Its S3 client is private to the signer because the URL embeds the
+    /// Registers the pre-signed upload and download signers (one shared S3 client). Its S3 client is private to the signer because the URL embeds the
     /// client's endpoint: <c>Aws:PublicServiceUrl</c> (what the browser can reach) wins over <c>Aws:ServiceUrl</c>
     /// (what the backend uses, which inside compose may be a container host name). With neither set, real AWS.
     /// Needs <c>S3:Bucket</c>; <c>S3:UploadUrlTtl</c> is optional (TimeSpan, default 10 minutes).
@@ -58,15 +59,25 @@ public static class AwsServiceCollectionExtensions
         var region = configuration["Aws:Region"] ?? "us-east-1";
 
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(new S3UploadOptions(bucket, ttl));
+        services.AddSingleton(_ => new S3PresignClient(string.IsNullOrWhiteSpace(publicUrl)
+            ? new AmazonS3Client()
+            : new AmazonS3Client(
+                new BasicAWSCredentials("test", "test"),
+                new AmazonS3Config { ServiceURL = publicUrl, AuthenticationRegion = region, ForcePathStyle = true })));
         services.AddSingleton<IUploadUrlSigner>(sp => new S3UploadUrlSigner(
-            string.IsNullOrWhiteSpace(publicUrl)
-                ? new AmazonS3Client()
-                : new AmazonS3Client(
-                    new BasicAWSCredentials("test", "test"),
-                    new AmazonS3Config { ServiceURL = publicUrl, AuthenticationRegion = region, ForcePathStyle = true }),
-            new S3UploadOptions(bucket, ttl),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<S3PresignClient>().Client, sp.GetRequiredService<S3UploadOptions>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IDownloadUrlSigner>(sp => new S3DownloadUrlSigner(
+            sp.GetRequiredService<S3PresignClient>().Client, sp.GetRequiredService<S3UploadOptions>(), sp.GetRequiredService<TimeProvider>()));
 
         return services;
+    }
+
+    /// <summary>Owns the signing client so the container disposes it; the signers share it.</summary>
+    private sealed class S3PresignClient(IAmazonS3 client) : IDisposable
+    {
+        public IAmazonS3 Client { get; } = client;
+
+        public void Dispose() => Client.Dispose();
     }
 }

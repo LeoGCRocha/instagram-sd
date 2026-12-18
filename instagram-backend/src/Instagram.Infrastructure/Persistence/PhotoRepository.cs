@@ -15,6 +15,12 @@ namespace Instagram.Infrastructure.Persistence;
 /// </summary>
 public sealed class PhotoRepository(IDbContextFactory<InstagramDbContext> contexts, TimeProvider time) : IPhotoRepository
 {
+    public async Task<Photo?> FindByIdAsync(Guid photoId, CancellationToken cancellationToken)
+    {
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        return await db.Photos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == photoId, cancellationToken);
+    }
+
     public async Task<Photo?> FindByObjectKeyAsync(string objectKey, CancellationToken cancellationToken)
     {
         await using var db = await contexts.CreateDbContextAsync(cancellationToken);
@@ -40,8 +46,8 @@ public sealed class PhotoRepository(IDbContextFactory<InstagramDbContext> contex
                 WHERE id = {photoId} AND status = {nameof(PhotoStatus.Pending)}
                 RETURNING id
             )
-            INSERT INTO outbox_messages (id, type, payload, created_at)
-            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+            INSERT INTO outbox_messages (id, type, payload, created_at, trace_parent)
+            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}, {message.TraceParent}
             FROM confirmed
             """,
             cancellationToken);

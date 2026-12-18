@@ -1,7 +1,11 @@
 using Instagram.Application.Feeds;
 using Instagram.Application.Follows;
+using Instagram.Application.Maintenance;
 using Instagram.Application.Photos;
+using Instagram.Application.Photos.Download;
+using Instagram.Application.Photos.Search;
 using Instagram.Application.Photos.Upload;
+using Instagram.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -72,6 +76,42 @@ public static class ApplicationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IRevertFamousFollowing, RevertFamousFollowing>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <c>GET /photos?title=</c> and <c>GET /photos/{id}/download</c>. Needs persistence (<c>IPhotoSearchReader</c>,
+    /// <c>IPhotoRepository</c>) and an <see cref="IDownloadUrlSigner"/> from the host.
+    /// </summary>
+    public static IServiceCollection AddPhotoReads(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<ISearchPhotos, SearchPhotos>();
+        services.AddSingleton<IGetPhotoDownload, GetPhotoDownload>();
+
+        return services;
+    }
+
+    /// <summary>Registers the photo housekeeping pass (expire abandoned uploads, drop old idempotency rows). Needs persistence from the host.</summary>
+    public static IServiceCollection AddPhotoHousekeeping(this IServiceCollection services, PhotoHousekeepingPolicy? policy = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(policy ?? new PhotoHousekeepingPolicy());
+        services.AddSingleton<IRunPhotoHousekeeping, RunPhotoHousekeeping>();
+
+        return services;
+    }
+
+    /// <summary>Registers <c>POST /users</c>. Needs persistence (<c>IUserRepository</c>) from the host.</summary>
+    public static IServiceCollection AddUserRegistration(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IRegisterUser, RegisterUser>();
 
         return services;
     }

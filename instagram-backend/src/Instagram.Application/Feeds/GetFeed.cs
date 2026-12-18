@@ -1,3 +1,4 @@
+using Instagram.Application.Telemetry;
 using Instagram.Domain;
 
 namespace Instagram.Application.Feeds;
@@ -50,26 +51,47 @@ public sealed class GetFeed(
         }
 
         if (personal.IsEmpty)
+        {
+            CountRead("empty");
             return new FeedPage([], null);
+        }
 
         IReadOnlyList<FeedEntry> entries;
+        var path = "redis";
         if (!personal.Exists || famous.Any(f => !f.Exists))
+        {
             // Inactive user, lost lock, deep scroll or cold famous window: Postgres covers all followed accounts.
             entries = await photos.GetPageAsync(query.UserId, query.Cursor, want, cancellationToken);
+            path = "postgres";
+        }
         else
         {
-            entries = FeedMerge.Page([personal.Entries, .. famous.Select(f => f.Entries)], query.Cursor, want); // TODO
+            entries = FeedMerge.Page([personal.Entries, .. famous.Select(f => f.Entries)], query.Cursor, want);
 
-            // The windows ran out but older photo exists, so the rest comes from Postgres
-            if (entries.Count < want && (personal.WindowIsFull || famous.Any(f => f.WindowIsFull)))
+            // A full window read to its end may hide older photos that only Postgres has. Trust the merge only when
+            // it reaches no further down than the oldest entry of every such window.
+            var floors = new List<FeedCursor?>();
+            foreach (var window in famous.Prepend(personal))
+            {
+                if (window.WindowIsFull && window.Entries.Count < want)
+                    floors.Add(window.Entries.Count > 0 ? FeedCursor.After(window.Entries[^1]) : query.Cursor);
+            }
+
+            if (!FeedMerge.IsComplete(entries, want, floors))
+            {
                 entries = await photos.GetPageAsync(query.UserId, query.Cursor, want, cancellationToken);
+                path = "postgres";
+            }
         }
 
         var hasMore = entries.Count > query.Limit;
         var pageEntries = entries.Take(query.Limit).ToList();
 
         if (pageEntries.Count == 0)
+        {
+            CountRead("empty");
             return new FeedPage([], null);
+        }
 
         // Hydrate (the last round trip; cached by the IFeedPhotoReader registration). The result order is unspecified,
         // so walk pageEntries to restore the merged order and skip ids that no longer exist.
@@ -83,7 +105,13 @@ public sealed class GetFeed(
                 items.Add(item);
         }
 
+        CountRead(path);
+
         // The cursor comes from the last ENTRY, not the last item, so a skipped id cannot stall paging.
         return new FeedPage(items, hasMore ? FeedCursor.After(pageEntries[^1]) : null);
     }
+
+    /// <summary>Where a page came from tells how healthy the Redis windows are: a rising "postgres" share is the signal to look at.</summary>
+    private static void CountRead(string path) =>
+        InstagramTelemetry.FeedReads.Add(1, new KeyValuePair<string, object?>("path", path));
 }

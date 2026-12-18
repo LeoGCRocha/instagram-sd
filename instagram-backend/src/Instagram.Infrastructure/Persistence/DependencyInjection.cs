@@ -1,6 +1,9 @@
 using Instagram.Application.Feeds;
 using Instagram.Application.Follows;
+using Instagram.Application.Maintenance;
 using Instagram.Application.Photos;
+using Instagram.Application.Photos.Search;
+using Instagram.Application.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +37,9 @@ public static class DependencyInjection
         services.AddSingleton<IPhotoRepository, PhotoRepository>();
         services.AddSingleton<IFollowerReader, FollowerReader>();
         services.AddSingleton<IFollowRepository, FollowRepository>();
+        services.AddSingleton<IUserRepository, UserRepository>();
+        services.AddSingleton<IPhotoSearchReader, PhotoSearchReader>();
+        services.AddSingleton<IPhotoHousekeeping, PhotoHousekeeping>();
         services.AddSingleton<FamousAccountReader>(); // concrete too, so the flag cache can wrap it
         services.AddSingleton<IFamousAccountReader>(sp => sp.GetRequiredService<FamousAccountReader>());
         services.AddSingleton<IFamousAccountSource>(sp => sp.GetRequiredService<FamousAccountReader>());

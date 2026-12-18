@@ -19,11 +19,18 @@ queue_url() { aws sqs get-queue-url --queue-name "$1" --query QueueUrl --output 
 queue_arn() { echo "arn:aws:sqs:${REGION}:${ACCOUNT}:$1"; }
 
 # Create each queue with a DLQ (redrive after 5 receives).
+# Retention: SQS counts it from the message's ORIGINAL enqueue time, also inside the DLQ. A DLQ that keeps messages as
+# long as its source queue would expire them while they sit there, so the DLQ keeps them 14 days (the maximum) and the
+# source queue 4 days (the default, stated explicitly).
+SOURCE_RETENTION=345600
+DLQ_RETENTION=1209600
+
 create_queue() {
   name="$1"
-  aws sqs create-queue --queue-name "${name}-dlq" >/dev/null
+  aws sqs create-queue --queue-name "${name}-dlq" \
+    --attributes "{\"MessageRetentionPeriod\":\"${DLQ_RETENTION}\"}" >/dev/null
   aws sqs create-queue --queue-name "$name" --attributes \
-    "{\"VisibilityTimeout\":\"60\",\"ReceiveMessageWaitTimeSeconds\":\"20\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$(queue_arn "${name}-dlq")\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" >/dev/null
+    "{\"MessageRetentionPeriod\":\"${SOURCE_RETENTION}\",\"VisibilityTimeout\":\"60\",\"ReceiveMessageWaitTimeSeconds\":\"20\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$(queue_arn "${name}-dlq")\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" >/dev/null
 }
 
 create_queue photo-uploaded    # raw S3 ObjectCreated events

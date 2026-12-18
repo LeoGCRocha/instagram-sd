@@ -39,8 +39,8 @@ public sealed class FollowRepository(IDbContextFactory<InstagramDbContext> conte
                     WHERE EXISTS (SELECT 1 FROM inserted)
                       AND u.id = {followingId}
                 )
-                INSERT INTO outbox_messages (id, type, payload, created_at)
-                SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+                INSERT INTO outbox_messages (id, type, payload, created_at, trace_parent)
+                SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}, {message.TraceParent}
                 FROM inserted
                 """,
                 cancellationToken);
@@ -83,8 +83,8 @@ public sealed class FollowRepository(IDbContextFactory<InstagramDbContext> conte
                 FROM deleted d
                 WHERE u.id = d.following_id
             )
-            INSERT INTO outbox_messages (id, type, payload, created_at)
-            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+            INSERT INTO outbox_messages (id, type, payload, created_at, trace_parent)
+            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}, {message.TraceParent}
             FROM deleted
             """,
             cancellationToken);

@@ -3,4 +3,7 @@
     <ProjectReference Include="..\Instagram.Application\Instagram.Application.csproj" />
     <ProjectReference Include="..\Instagram.Infrastructure\Instagram.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+  </ItemGroup>
 </Project>

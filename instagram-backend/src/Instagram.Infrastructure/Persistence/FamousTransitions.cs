@@ -31,8 +31,8 @@ public sealed class FamousTransitions(IDbContextFactory<InstagramDbContext> cont
                   AND follower_count >= {threshold}
                 RETURNING id
             )
-            INSERT INTO outbox_messages (id, type, payload, created_at)
-            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+            INSERT INTO outbox_messages (id, type, payload, created_at, trace_parent)
+            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}, {message.TraceParent}
             FROM flipped
             """,
             cancellationToken);
@@ -61,8 +61,8 @@ public sealed class FamousTransitions(IDbContextFactory<InstagramDbContext> cont
                   AND follower_count < {threshold}
                 RETURNING id
             )
-            INSERT INTO outbox_messages (id, type, payload, created_at)
-            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}
+            INSERT INTO outbox_messages (id, type, payload, created_at, trace_parent)
+            SELECT {message.Id}, {message.Type}, {message.Payload}, {message.CreatedAt}, {message.TraceParent}
             FROM flipped
             """,
             cancellationToken);

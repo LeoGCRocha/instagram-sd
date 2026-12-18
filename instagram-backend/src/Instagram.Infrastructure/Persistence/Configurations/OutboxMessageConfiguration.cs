@@ -13,6 +13,7 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         builder.Property(m => m.Id).ValueGeneratedNever();
         builder.Property(m => m.Type).IsRequired().HasMaxLength(100);
         builder.Property(m => m.Payload).IsRequired();
+        builder.Property(m => m.TraceParent).HasMaxLength(55); // a W3C traceparent is exactly 55 characters
 
         // The relay's poll: only unprocessed rows, oldest first. Tiny, because processed rows leave the index.
         builder.HasIndex(m => new { m.CreatedAt, m.Id }).HasFilter("processed_at IS NULL");

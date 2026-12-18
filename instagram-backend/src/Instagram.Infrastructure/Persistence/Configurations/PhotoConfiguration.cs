@@ -33,6 +33,9 @@ public sealed class PhotoConfiguration : IEntityTypeConfiguration<Photo>
             .IsDescending(false, true, true)
             .HasFilter("status = 'Uploaded'");
 
+        // Housekeeping sweep of abandoned uploads: tiny, because it holds only the photos still waiting for their bytes.
+        builder.HasIndex(p => p.CreatedAt).HasDatabaseName("ix_photos_created_at_pending").HasFilter("status = 'Pending'");
+
         // GET /photos?title= (substring and similarity search).
         builder.HasIndex(p => p.Title).HasMethod("gin").HasOperators("gin_trgm_ops");
     }

@@ -180,6 +180,46 @@ public sealed class FamousFollowingTests : IClassFixture<PostgresFixture>, IClas
         Assert.False(await _redis.SetContainsAsync(RedisKeys.FamousFollowing(user), account.ToString()));
     }
 
+    [Fact]
+    public async Task A_full_set_refuses_new_accounts_but_still_accepts_known_ones_and_frees_room_on_remove()
+    {
+        var writer = _services.GetRequiredService<IFamousFollowingWriter>();
+        var user = Guid.CreateVersion7();
+        var key = RedisKeys.FamousFollowing(user);
+        await _redis.SetAddAsync(key, RedisKeys.FamousFollowingSentinel);
+        var members = Enumerable.Range(0, FeedLimits.MaxFamousFollowing).Select(_ => Guid.CreateVersion7()).ToList();
+        await _redis.SetAddAsync(key, [.. members.Select(m => (RedisValue)m.ToString())]);
+        var extra = Guid.CreateVersion7();
+
+        Assert.False(await writer.AddAsync(user, extra, CancellationToken.None)); // over the cap: skipped
+        Assert.False(await _redis.SetContainsAsync(key, extra.ToString()));
+        Assert.True(await writer.AddAsync(user, members[0], CancellationToken.None)); // already there: idempotent replay
+
+        await writer.RemoveAsync(user, members[1], CancellationToken.None);
+
+        Assert.True(await writer.AddAsync(user, extra, CancellationToken.None)); // room again
+        Assert.Equal(FeedLimits.MaxFamousFollowing + 1, await _redis.SetLengthAsync(key)); // accounts + the sentinel
+    }
+
+    [Fact]
+    public async Task The_batched_add_also_respects_the_cap()
+    {
+        var writer = _services.GetRequiredService<IFamousFollowingWriter>();
+        var (full, roomy) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await _redis.SetAddAsync(RedisKeys.FamousFollowing(full), RedisKeys.FamousFollowingSentinel);
+        await _redis.SetAddAsync(
+            RedisKeys.FamousFollowing(full),
+            [.. Enumerable.Range(0, FeedLimits.MaxFamousFollowing).Select(_ => (RedisValue)Guid.CreateVersion7().ToString())]);
+        await _redis.SetAddAsync(RedisKeys.FamousFollowing(roomy), RedisKeys.FamousFollowingSentinel);
+        var account = Guid.CreateVersion7();
+
+        var written = await writer.AddToManyAsync([full, roomy], account, CancellationToken.None);
+
+        Assert.Equal(1, written);
+        Assert.False(await _redis.SetContainsAsync(RedisKeys.FamousFollowing(full), account.ToString()));
+        Assert.True(await _redis.SetContainsAsync(RedisKeys.FamousFollowing(roomy), account.ToString()));
+    }
+
     // ---- per-user rebuild ----
 
     [Fact]

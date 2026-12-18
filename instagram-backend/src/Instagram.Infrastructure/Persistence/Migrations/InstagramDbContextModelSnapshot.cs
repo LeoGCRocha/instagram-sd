@@ -81,6 +81,10 @@ namespace Instagram.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_photos");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_photos_created_at_pending")
+                        .HasFilter("status = 'Pending'");
+
                     b.HasIndex("ObjectKey")
                         .IsUnique()
                         .HasDatabaseName("ix_photos_object_key");
@@ -221,6 +225,11 @@ namespace Instagram.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
+
+                    b.Property<string>("TraceParent")
+                        .HasMaxLength(55)
+                        .HasColumnType("character varying(55)")
+                        .HasColumnName("trace_parent");
 
                     b.Property<string>("Type")
                         .IsRequired()

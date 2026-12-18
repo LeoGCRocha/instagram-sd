@@ -25,6 +25,7 @@ public sealed class HandleFollowChanged(
         {
             case (true, FollowChangeKind.Follow):
                 await famousFollowing.AddAsync(follower, following, cancellationToken);
+                await feeds.ClearEmptyMarkerAsync(follower, cancellationToken); // the famous window now has something to show
                 break;
             case (true, FollowChangeKind.Unfollow):
                 await famousFollowing.RemoveAsync(follower, following, cancellationToken);

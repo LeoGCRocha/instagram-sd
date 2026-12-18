@@ -59,4 +59,42 @@ public sealed class FeedMergeTests
         Assert.Empty(FeedMerge.Page([], after: null, limit: 10));
         Assert.Empty(FeedMerge.Page([[], []], after: null, limit: 10));
     }
+
+    [Fact]
+    public void A_page_is_complete_when_no_window_hides_older_photos()
+    {
+        Assert.True(FeedMerge.IsComplete([E(9)], limit: 3, floors: []));
+    }
+
+    [Fact]
+    public void A_short_page_is_not_complete_while_a_full_window_was_read_to_its_end()
+    {
+        var floor = FeedCursor.After(E(5));
+
+        Assert.False(FeedMerge.IsComplete([E(9), E(7)], limit: 3, floors: [floor]));
+    }
+
+    [Fact]
+    public void A_full_page_is_complete_when_its_last_entry_is_not_older_than_every_floor()
+    {
+        var floor = FeedCursor.After(E(5));
+
+        Assert.True(FeedMerge.IsComplete([E(9), E(7), E(6)], limit: 3, floors: [floor]));
+    }
+
+    [Fact]
+    public void A_full_page_that_reaches_below_a_floor_is_not_complete()
+    {
+        // The window ends at 5, so a photo scored 4.5 could exist in Postgres yet be missing from the merge, which
+        // already holds three entries because another source filled the page below the floor.
+        var floor = FeedCursor.After(E(5));
+
+        Assert.False(FeedMerge.IsComplete([E(9), E(4), E(3)], limit: 3, floors: [floor]));
+    }
+
+    [Fact]
+    public void A_floor_that_is_unknown_never_completes_the_page()
+    {
+        Assert.False(FeedMerge.IsComplete([E(9), E(8), E(7)], limit: 3, floors: [null]));
+    }
 }

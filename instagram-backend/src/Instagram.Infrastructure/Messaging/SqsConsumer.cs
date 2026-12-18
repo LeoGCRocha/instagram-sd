@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using Amazon.SQS;
 using Amazon.SQS.Model;
+using Instagram.Application.Telemetry;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -32,6 +34,7 @@ public abstract partial class SqsConsumer : BackgroundService
     private readonly IAmazonSQS _sqs;
     private readonly SqsConsumerOptions _options;
     private readonly ILogger _logger;
+    private readonly string _queueName;
 
     protected SqsConsumer(IAmazonSQS sqs, SqsConsumerOptions options, ILogger logger)
     {
@@ -43,6 +46,7 @@ public abstract partial class SqsConsumer : BackgroundService
         _sqs = sqs;
         _options = options;
         _logger = logger;
+        _queueName = options.QueueUrl[(options.QueueUrl.LastIndexOf('/') + 1)..]; // the last path segment of the URL
     }
 
     /// <summary>
@@ -119,6 +123,7 @@ public abstract partial class SqsConsumer : BackgroundService
                 MaxNumberOfMessages = _options.MaxMessages,
                 WaitTimeSeconds = _options.WaitTimeSeconds,
                 MessageSystemAttributeNames = [ReceiveCountAttribute],
+                MessageAttributeNames = [InstagramTelemetry.TraceParentKey],
             },
             cancellationToken);
 
@@ -128,6 +133,20 @@ public abstract partial class SqsConsumer : BackgroundService
     /// <returns>True when the message was handled and can be deleted.</returns>
     private async Task<bool> ProcessAsync(Message message, CancellationToken stoppingToken)
     {
+        // One consumer span per message, continuing the trace the producer put in the message (none for a message that
+        // did not come through the outbox, such as an S3 event: then the span starts a new trace).
+        ActivityContext parent = default;
+        _ = message.MessageAttributes is not null
+            && message.MessageAttributes.TryGetValue(InstagramTelemetry.TraceParentKey, out var carried)
+            && ActivityContext.TryParse(carried.StringValue, null, out parent);
+        using var activity = InstagramTelemetry.Source.StartActivity($"{_queueName} process", ActivityKind.Consumer, parent);
+        activity?.SetTag("messaging.system", "aws_sqs");
+        activity?.SetTag("messaging.destination.name", _queueName);
+        activity?.SetTag("messaging.operation", "process");
+        activity?.SetTag("messaging.message.id", message.MessageId);
+
+        var started = Stopwatch.GetTimestamp();
+        var outcome = "ok";
         try
         {
             await HandleAsync(message, stoppingToken);
@@ -135,15 +154,27 @@ public abstract partial class SqsConsumer : BackgroundService
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            outcome = "cancelled";
             return false; // shutting down: leave it, it returns after the visibility timeout
         }
         catch (Exception ex)
         {
+            outcome = "retry";
+            activity?.AddException(ex);
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             var receiveCount = GetReceiveCount(message);
+            activity?.SetTag("messaging.sqs.receive_count", receiveCount);
             var delay = RetryDelay(receiveCount);
             LogHandlerFailed(ex, message.MessageId, receiveCount, delay.TotalSeconds);
             await ScheduleRetryAsync(message, delay, stoppingToken);
             return false;
+        }
+        finally
+        {
+            InstagramTelemetry.MessagesHandled.Add(
+                1, new KeyValuePair<string, object?>("queue", _queueName), new KeyValuePair<string, object?>("outcome", outcome));
+            InstagramTelemetry.MessageDuration.Record(
+                Stopwatch.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>("queue", _queueName));
         }
     }
 
