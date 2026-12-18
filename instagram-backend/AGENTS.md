@@ -37,7 +37,7 @@ Design for 10M users, 1M DAU, peak ~30 uploads/s and ~600 feed reads/s, ~2 TB/da
 - Use async I/O end to end, pass `CancellationToken`, keep queries bounded (keyset pagination, indexed, `LIMIT`).
 - Batch and pipeline Redis calls; fan-out loops send pipelined commands.
 - Give every queue a DLQ and every external call a timeout and retry policy.
-- Emit structured logs, metrics, and traces with correlation ids across API, SQS, and workers.
+- Emit structured logs, metrics, and traces with correlation ids across API, SQS, and workers (done: ADR 0006).
 - Keep nullable reference types on, warnings as errors, analyzers on.
 - Write integration tests against real Postgres, Redis, and the AWS emulator (Testcontainers). Unit-test Domain and Application logic.
 - Prefer small, deep modules with narrow interfaces over layers that only forward calls.
@@ -45,7 +45,7 @@ Design for 10M users, 1M DAU, peak ~30 uploads/s and ~600 feed reads/s, ~2 TB/da
 ## Domain decisions (from the design)
 
 - Ids are uuidv7. `Photo.status`: `pending | uploaded | error`, updated with a conditional update. `UserFollow` is unique on `(followerId, followingId)`.
-- Famous account: more than 10K followers. Famous accounts skip fan-out; normal accounts fan out on write.
+- Famous account: 10,000 followers or more (back to normal below 9,000). Famous accounts skip fan-out; normal accounts fan out on write.
 - Redis keys: `feed:{userId}` (ZSET, newest 50, trimmed with `ZREMRANGEBYRANK`), `famousFollowing:{userId}` (SET), `famousPosts:{accountId}` (TTL 24h, single-flight refill), famous flag cache with TTL. Skip fan-out writes to inactive users; they read from Postgres.
 - Feed read: merge precomputed ids with famous posts, sort by id, return a cursor. Deep scroll uses keyset `(createdAt, id) < cursor` on Postgres.
 - Event name is `PhotoUploaded` (the Mermaid high-level diagram says `PhotoReady`; the sequence diagrams win).
@@ -83,10 +83,13 @@ Default: **floci** (MIT, no account) on `localhost:4566`. Make the endpoint conf
 ## Running locally
 
 - `docker compose up -d` starts floci, Postgres, PgBouncer, and Redis, and the `aws-bootstrap` job recreates the bucket and queues (floci keeps no state across restarts).
-- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.PhotoWorker` runs the worker. Its settings (`ConnectionStrings:Postgres` through PgBouncer, `Aws:ServiceUrl`, `Sqs:PhotoUploadedQueueUrl`, `Sqs:FeedAggregatorQueueUrl`) live in `appsettings.Development.json`. Without `Aws:ServiceUrl` the SQS client uses the default AWS credentials chain.
-- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.FeedWorker` runs the feed aggregator: it reads `PhotoUploaded` from the feed-aggregator queue and, through `FanOutToFollowers`, pages the owner's followers (keyset on `follower_id`, 1000 per page) and writes the photo into every feed that already exists in Redis. Its settings add `ConnectionStrings:Redis` (`localhost:6379`). The famous branch is not implemented yet: every account fans out as if it were normal.
+- Apply migrations once: `dotnet tool run dotnet-ef database update --project src/Instagram.Infrastructure --startup-project src/Instagram.Infrastructure` (direct to Postgres on 5432). No host migrates by itself.
+- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.Api` serves HTTP on `http://localhost:5239`; its settings add `ConnectionStrings:Redis`, `Aws:PublicServiceUrl` (the endpoint the client can reach, it ends up inside pre-signed URLs) and `S3:Bucket`.
+- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.PhotoWorker` runs the worker: it confirms uploads, relays the outbox and runs the housekeeping job. Its settings (`ConnectionStrings:Postgres` through PgBouncer, `Aws:ServiceUrl`, the `Sqs:*QueueUrl` entries) live in `appsettings.Development.json`. Without `Aws:ServiceUrl` the SQS client uses the default AWS credentials chain.
+- `DOTNET_ENVIRONMENT=Development dotnet run --project src/Instagram.FeedWorker` runs the feed consumers: fan-out (`PhotoUploaded`), `follow-changed`, `became-famous` and `became-normal`. Famous accounts write only their own window; normal accounts fan out to followers whose feed exists in Redis. Settings add `ConnectionStrings:Redis` (`localhost:6379`).
 - Stop a background worker by PID (`pgrep -f "[I]nstagram.FeedWorker"`). A pattern without the bracket trick also matches the shell running `pkill`.
-- No API exists yet, so an end-to-end check seeds a `Pending` photo with SQL, uploads an object of exactly `size_bytes` to `photos/{ownerId}/{photoId}`, and reads the feed-aggregator queue.
+- Telemetry: every host calls `AddInstagramTelemetry`. Logs are JSON with trace ids; traces and metrics go to OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The trace context rides in `outbox_messages.trace_parent` and the SQS attribute `traceparent` (ADR 0006).
+- Pin image versions: `docker-compose.yml` and `tests/**/FlociFixture.cs` use the same floci tag. AWS SDK v4 leaves collection properties (for example `MessageAttributes`) null until assigned.
 
 ## Working agreements
 
