@@ -73,7 +73,11 @@ public sealed class S3UploadUrlSignerTests : IClassFixture<FlociFixture>, IAsync
         var upload = _signer.SignPut(NewPhoto("image/png", size: 3));
 
         Assert.Equal(Uri.UriSchemeHttp, upload.Url.Scheme); // the SDK would presign https by default
-        Assert.Contains("X-Amz-Expires=600", upload.Url.Query, StringComparison.Ordinal);
+        // The SDK rounds the remaining lifetime up to whole seconds, so 600 or 601 depending on sub-second timing.
+        var expires = int.Parse(
+            System.Text.RegularExpressions.Regex.Match(upload.Url.Query, @"X-Amz-Expires=(\d+)").Groups[1].Value,
+            System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(expires, 600, 601);
         Assert.InRange(upload.ExpiresAt, before + Ttl - TimeSpan.FromSeconds(5), DateTimeOffset.UtcNow + Ttl);
     }
 

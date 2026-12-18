@@ -8,7 +8,7 @@ namespace Instagram.IntegrationTests.Aws;
 /// <summary>One emulator container shared by every test in a class.</summary>
 public sealed class FlociFixture : IAsyncLifetime
 {
-    private readonly FlociContainer _floci = new FlociBuilder("floci/floci:latest")
+    private readonly FlociContainer _floci = new FlociBuilder("floci/floci:2.5.0")
         .WithEnvironment("FLOCI_AUTH_VALIDATE_SIGNATURES", "true") // reject forged pre-signed URLs like AWS
         .Build();
 

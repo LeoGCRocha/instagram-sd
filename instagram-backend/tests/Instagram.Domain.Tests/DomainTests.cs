@@ -74,9 +74,9 @@ public sealed class DomainTests
     }
 
     [Theory]
-    [InlineData(10_000, false)]
-    [InlineData(10_001, true)]
-    public void Famous_means_more_than_the_threshold(long followers, bool expected) =>
+    [InlineData(9_999, false)]
+    [InlineData(10_000, true)]
+    public void Famous_means_reaching_the_threshold(long followers, bool expected) =>
         Assert.Equal(expected, FamousPolicy.IsFamous(followers));
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

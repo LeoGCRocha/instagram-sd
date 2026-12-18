@@ -11,5 +11,5 @@ public static class FamousPolicy
     /// </summary>
     public const int ReturnToNormalThreshold = 9_000;
 
-    public static bool IsFamous(long followerCount) => followerCount > FollowerThreshold;
+    public static bool IsFamous(long followerCount) => followerCount >= FollowerThreshold;
 }

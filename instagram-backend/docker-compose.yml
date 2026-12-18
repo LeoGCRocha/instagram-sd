@@ -2,14 +2,14 @@ name: instagram-sd
 
 services:
   floci:
-    image: floci/floci:latest
+    image: floci/floci:2.5.0
     environment:
       FLOCI_AUTH_VALIDATE_SIGNATURES: "true"
     ports:
       - "4566:4566"
 
   aws-bootstrap:
-    image: amazon/aws-cli:latest
+    image: amazon/aws-cli:2.43.2
     depends_on:
       - floci
     restart: "no"
@@ -39,7 +39,7 @@ services:
       retries: 10
 
   pgbouncer:
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.26.1-p0
     depends_on:
       postgres:
         condition: service_healthy
