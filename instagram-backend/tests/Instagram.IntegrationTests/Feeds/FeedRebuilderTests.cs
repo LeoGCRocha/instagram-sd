@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Instagram.IntegrationTests.Feeds;
 
-/// <summary>Written first (red): the rebuild protocol from TODO step 2.</summary>
+/// <summary>The rebuild protocol described on IFeedRebuilder.</summary>
 public sealed class FeedRebuilderTests : IClassFixture<PostgresFixture>, IClassFixture<RedisFixture>, IAsyncDisposable
 {
     private readonly FeedScenario _s;

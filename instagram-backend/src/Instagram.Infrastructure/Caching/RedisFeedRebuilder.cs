@@ -4,7 +4,7 @@ using StackExchange.Redis;
 namespace Instagram.Infrastructure.Caching;
 
 /// <summary>
-/// OWNER IMPLEMENTS the rebuild protocol described on <see cref="IFeedRebuilder"/>. A photo committed before the
+/// Implements the rebuild protocol described on <see cref="IFeedRebuilder"/>. A photo committed before the
 /// Postgres read is in the query; one committed after it fires an event whose guarded write finds the key already
 /// there. That is why the sentinel creates the key BEFORE the read, and why the read must hit the primary.
 /// </summary>

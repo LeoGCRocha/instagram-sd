@@ -1,45 +1,36 @@
-# 04. Virada para famosa
+# 04. An account becomes famous
 
-Disparado pela linha `became-famous {B}` gravada junto com o `UPDATE` (ver 03). Se o worker cair antes do commit, nada
-mudou e a reentrega refaz; depois do commit, o evento sai com certeza.
+Triggered by the `became-famous {B}` outbox row written together with the `UPDATE` (see 03). If the worker dies before the
+commit nothing changed and the redelivery redoes it; after the commit the event is certain to go out.
+
+![Famous lifecycle](../diagrams/famous-lifecycle.svg)
 
 ```mermaid
 flowchart TD
     O["outbox: became-famous {B}"] --> Q[SQS] --> W
-    W["Consumidor: mensagem {B, cursor}<br/>1a página: SET famousFlag:B 1 EX 1 dia ANTES de ler"] --> P["1 página de seguidores de B<br/>(1000, keyset por follower_id > cursor)"]
-    P --> S["SADD GUARDADO famousFollowing:{seguidor} B<br/>(só se o set existir; pipeline, 1000 comandos)"]
-    S --> C{"página cheia?"}
-    C -->|sim| N["publica {B, cursor: último id}"]
-    C -->|não| F["fim da cadeia"]
+    W["Consumer: message {B, cursor}<br/>first page: SET famousFlag:B 1 EX 1 day BEFORE reading"] --> P["One page of B's followers<br/>(1000, keyset on follower_id > cursor)"]
+    P --> S["GUARDED SADD famousFollowing:{follower} B<br/>(only if the set exists; pipeline of 1000 commands)"]
+    S --> C{"full page?"}
+    C -->|yes| N["publish {B, cursor: last id}"]
+    C -->|no| F["end of chain"]
 ```
 
-Cada mensagem processa uma página e termina rápido, longe do visibility timeout de 60 s. O `SADD` é idempotente, então
-reprocessar uma página não quebra nada.
+Each message handles one page and finishes well inside the 60 s visibility timeout. `SADD` is idempotent, so reprocessing a page is harmless.
 
-## Em aberto
+## Decisions
 
-1. **Encadeamento.**
-   - Cai antes de publicar a próxima: a mensagem não foi apagada, volta após o visibility timeout e refaz a página
-     (`SADD` em SET é idempotente). A cadeia só atrasa. **Resolvido.**
-   - ❓ Publica a próxima e cai antes de apagar a atual: a cadeia se bifurca (cada página dali em diante é feita 2x).
-     O resultado fica correto; o custo dobra. Aceitar, ou cortar com `SET NX` por página (`B:cursor`)?
-2. ❓ **Foto durante o backfill.** Com `is_famous = true`, uma foto nova de B vai só para `famousPosts:B`. Seguidores ainda
-   não preenchidos não têm B em `famousFollowing`: deixam de ver a foto até o backfill chegar neles?
-3. ❓ Bootstrap da janela `famousPosts:B` (newest 50 de B) e invalidação do `famousFlag:B`.
-
-## Decisões (implementado em 2026-12-15)
-
-- **Flag no começo, não no fim.** Com o flag no fim, um follow cujo evento chega depois da página do seguidor (já
-  passada) e antes do fim da cadeia seria tratado como follow normal, e o seguidor nunca ganharia B. Com o flag antes da
-  1a página: follow commitado antes está numa página que a cadeia ainda vai ler; follow commitado depois é tratado com o
-  flag já ligado e faz o próprio `SADD`.
-- **`SADD` guardado.** Escrever num set que não existe criaria um set com 1 conta que parece completo. Quem não tem set
-  reconstrói do Postgres na próxima leitura do feed (ver abaixo), então o backfill só escreve em sets já construídos.
-- **Marcador "construído".** O set carrega o membro sentinela `_`. Sem ele, o leitor reconstrói: lock curto
-  (single-flight), sentinela primeiro (cria a chave), consulta ao Postgres (contas famosas que o usuário segue, limite
-  500), `SADD`. Usuário sem contas famosas fica só com a sentinela, então não reconstrói a cada leitura.
-- **TTL de 7 dias**, renovado na leitura, nunca na escrita: usuário inativo expira e qualquer desvio se corrige sozinho.
-- **Pergunta 1 (bifurcação da cadeia): aceita.** Custo dobrado nas páginas seguintes, resultado correto.
-- **Pergunta 2 (foto durante o backfill): aceita.** Seguidor ainda não alcançado só vê a foto quando a cadeia chegar nele.
-- **Pergunta 3: `famousPosts:B` não é preenchido aqui.** Janela fria continua lendo do Postgres até o refill single-flight
-  (TODO etapa 4). `famousFlag:B` é ligado conforme acima.
+- **Flag first, not last.** With the flag set at the end, a follow whose event arrives after the follower's page (already passed)
+  and before the end of the chain would be handled as a normal follow, and the follower would never get B. With the flag
+  set before the first page, a follow committed earlier sits on a page the chain still has to read; a follow committed
+  later is handled with the flag already on and does its own `SADD`.
+- **Guarded `SADD`.** Writing to a set that does not exist would create a one-account set that looks complete. A user
+  without a set rebuilds it from Postgres on the next feed read, so the backfill only writes to sets that are already built.
+- **"Built" marker.** The set carries the sentinel member `_`. Without it the reader rebuilds: short lock (single-flight),
+  sentinel first (creates the key), Postgres query (famous accounts the user follows, limit 500), `SADD`. A user with no famous
+  follows holds only the sentinel, so it does not rebuild on every read.
+- **7-day TTL**, renewed on read and never on write: an inactive user expires and any drift heals itself.
+- **Forked chain: accepted.** If a worker publishes the next page and dies before deleting the current message, every later
+  page runs twice. The result is correct and the cost doubles.
+- **Photo during the backfill: accepted.** A follower the chain has not reached yet sees B's new photos only once it does.
+- **`famousPosts:B` is not filled here.** A cold window is read from Postgres until the single-flight refill fills it
+  (`IFamousFeedRefil`). `famousFlag:B` is set as described above.

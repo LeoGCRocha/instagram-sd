@@ -1,24 +1,24 @@
 # 02. Unfollow: `POST /users/{id}/unfollow`
 
-Espelho do follow.
+Mirror of follow.
 
 ```mermaid
 sequenceDiagram
-    actor A as Usuário A
+    actor A as User A
     participant API
     participant PG as Postgres
     participant R as OutboxRelay
     participant Q as SQS (follow-changed)
     A->>API: POST /users/B/unfollow
-    API->>PG: UM statement:<br/>DELETE user_follows ... RETURNING<br/>UPDATE users SET follower_count - 1 (só se apagou)<br/>INSERT outbox {follower: A, following: B, kind: unfollow} (só se apagou)
-    PG-->>API: apagado? (sim / não seguia)
-    API-->>A: 204 (nos dois casos)
-    R->>Q: publica
+    API->>PG: ONE statement:<br/>DELETE user_follows ... RETURNING<br/>UPDATE users SET follower_count - 1 (only if deleted)<br/>INSERT outbox {follower: A, following: B, kind: unfollow} (only if deleted)
+    PG-->>API: deleted? (yes / was not following)
+    API-->>A: 204 (both cases)
+    R->>Q: publish
 ```
 
-## Regras
+## Rules
 
-- Não seguia, ou B não existe: nada é gravado, 204 (decidido: não vale uma consulta a mais).
-- Self-unfollow: 400 (mesma regra de domínio do follow).
-- O `DEL feed:{A}` **não** é feito pela API: se a API cair entre o commit e o `DEL`, o feed fica errado por 7 dias.
-  Quem apaga é o consumidor, depois do commit (ver 03).
+- Not following, or B does not exist: nothing is written, 204 (an extra lookup is not worth it).
+- Self-unfollow: 400 (same domain rule as follow).
+- The API does **not** run `DEL feed:{A}`: if it crashed between the commit and the `DEL`, the feed would stay wrong for 7 days.
+  The consumer does it after the commit (see 03).

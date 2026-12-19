@@ -1,15 +1,19 @@
-# 06. Foto confirmada: fan-out ou janela famosa
+# 06. A confirmed photo: fan-out or famous window
 
-Já existe em parte (`FanOutToFollowers`, `IFeedWindows.AddToFamousWindowAsync`). O que muda é a decisão no `FeedWorker`.
+The `FeedWorker` consumes the `feed-aggregator` event for a confirmed photo and picks one of two paths.
+
+![From upload to feed](../diagrams/photo-upload.svg)
 
 ```mermaid
 flowchart TD
-    E["feed-aggregator: foto de B confirmada"] --> F{"B é famosa?<br/>famousFlag:B, miss -> users.is_famous"}
-    F -->|sim| W["ZADD guardado em famousPosts:B<br/>(janela de 50, TTL 24 h)"]
-    F -->|não| FO["FanOutToFollowers<br/>(páginas de 1000, ZADD guardado em feed:{seguidor})"]
+    E["feed-aggregator: B's photo confirmed"] --> F{"Is B famous?<br/>famousFlag:B, miss -> users.is_famous"}
+    F -->|yes| W["guarded ZADD into famousPosts:B<br/>(window of 50, 24 h TTL)"]
+    F -->|no| FO["FanOutToFollowers<br/>(pages of 1000, guarded ZADD into feed:{follower})"]
 ```
 
-## Leitura (já existe)
+## Reading
 
-`GET /feed` junta `feed:{A}` com `famousPosts:{X}` para cada X em `famousFollowing:{A}`, deduplica e pagina.
-Janela famosa fria: hoje vai ao Postgres; o refill single-flight é da etapa 4.
+![Reading the feed](../diagrams/feed-read.svg)
+
+`GET /feed` merges `feed:{A}` with `famousPosts:{X}` for every X in `famousFollowing:{A}`, deduplicates and pages.
+A cold famous window is refilled single-flight from Postgres; whoever loses the lock reads Postgres for that request.

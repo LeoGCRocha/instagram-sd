@@ -1,31 +1,33 @@
-# 03. Consumidor de `follow-changed`
+# 03. `follow-changed` consumer
 
-Recebe `{follower: A, following: B, kind}`. Roda no `FeedWorker`. Faz duas coisas independentes e idempotentes:
-o lado de A (o feed de quem seguiu) e o lado de B (B virou famosa?).
+Receives `{follower: A, following: B, kind}` in the `FeedWorker`. It does two independent, idempotent things:
+A's side (the follower's feed) and B's side (did B become famous?).
+
+![Follow and its follow-changed handler](../diagrams/follow.svg)
 
 ```mermaid
 flowchart TD
-    E["Evento {A, B, kind}<br/>pode vir duplicado e fora de ordem"] --> F{"B é famosa?<br/>famousFlag:B, miss -> users.is_famous"}
+    E["Event {A, B, kind}<br/>may be duplicated and out of order"] --> F{"Is B famous?<br/>famousFlag:B, miss -> users.is_famous"}
 
-    F -->|sim, follow| S1["SADD famousFollowing:A B"]
-    F -->|sim, unfollow| S2["SREM famousFollowing:A B"]
-    F -->|não, follow| M["Mescla: últimas 50 fotos de B (Postgres)<br/>ZADD guardado em feed:A (só se a chave existir)<br/>corta para 50<br/>DEL feedEmpty:A"]
-    F -->|não, unfollow| D["DEL feed:A<br/>(rebuild na próxima leitura)"]
+    F -->|yes, follow| S1["SADD famousFollowing:A B"]
+    F -->|yes, unfollow| S2["SREM famousFollowing:A B"]
+    F -->|no, follow| M["Merge: B's latest 50 photos (Postgres)<br/>guarded ZADD into feed:A (only if the key exists)<br/>trim to 50<br/>DEL feedEmpty:A"]
+    F -->|no, unfollow| D["DEL feed:A<br/>(rebuild on next read)"]
 
     S1 & S2 & M & D --> V
-    V["UPDATE users SET is_famous = true<br/>+ INSERT outbox 'became-famous' {B}<br/>WHERE id = B AND NOT is_famous AND follower_count >= 10000<br/>(UM statement)"]
-    V -->|1 linha| BF["-> 04-became-famous.md"]
-    V -->|0 linhas| V2["❓ UPDATE da volta ao normal (< 9000)<br/>-> 05-became-normal.md"]
-    V2 -->|0 linhas| N[nada: caso comum]
+    V["UPDATE users SET is_famous = true<br/>+ INSERT outbox 'became-famous' {B}<br/>WHERE id = B AND NOT is_famous AND follower_count >= 10000<br/>(ONE statement)"]
+    V -->|1 row| BF["-> 04-became-famous.md"]
+    V -->|0 rows| V2["UPDATE back to normal (< 9000)<br/>-> 05-became-normal.md"]
+    V2 -->|0 rows| N[nothing: the common case]
 ```
 
-## Por que é seguro
+## Why it is safe
 
-- Cada passo depende do estado atual (Postgres), não do conteúdo do evento além dos ids.
-- `SADD`, `SREM`, `ZADD` guardado e `DEL` repetidos dão o mesmo resultado.
-- `feed:A` ausente na mescla: nada acontece, e o rebuild da próxima leitura já vê o follow (o handler roda depois do commit).
+- Every step depends on the current state (Postgres), not on the event beyond its ids.
+- Repeated `SADD`, `SREM`, guarded `ZADD` and `DEL` give the same result.
+- A missing `feed:A` during the merge: nothing happens, and the rebuild on the next read already sees the follow (the handler runs after the commit).
 
-## Perguntas menores
+## Race: A follows B while B turns famous
 
-- ❓ Leitura de B na corrida: A segue B enquanto B vira famosa. O lado de A leu "normal" e mesclou; o backfill (04) vai
-  incluir A porque A já está em `user_follows`. Confirmar com um teste.
+A's side may read "normal" and merge; the backfill ([04](04-became-famous.md)) then includes A anyway, because A is already
+in `user_follows`. Both orders end with B in A's `famousFollowing`.

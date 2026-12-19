@@ -14,7 +14,7 @@ public sealed class InstagramDbContext(DbContextOptions<InstagramDbContext> opti
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasPostgresExtension("pg_trgm"); // title search (GIN trigram index) // TODO: entender isso aqui...
+        modelBuilder.HasPostgresExtension("pg_trgm"); // title search (GIN trigram index)
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InstagramDbContext).Assembly);
     }
 }

@@ -2,7 +2,7 @@ using Instagram.Domain;
 
 namespace Instagram.Domain.Tests;
 
-/// <summary>Written first (red). FeedMerge.Page is yours to implement.</summary>
+/// <summary>FeedMerge: merging windows into one ordered page, and when a merged page can be trusted.</summary>
 public sealed class FeedMergeTests
 {
     private static FeedEntry E(int n) => new(Guid.CreateVersion7(), n);

@@ -6,8 +6,8 @@ using Npgsql;
 namespace Instagram.Infrastructure.Persistence;
 
 /// <summary>
-/// OWNER IMPLEMENTS with Dapper over the shared <see cref="NpgsqlDataSource"/> (the one hot query meant for Dapper).
-/// Keep it bounded (LIMIT), parameterized, and index-served; run EXPLAIN and record it in TODO step 6.
+/// The hot feed query, in Dapper over the shared <see cref="NpgsqlDataSource"/> (the one hot query meant for Dapper).
+/// Keep it bounded (LIMIT), parameterized, and index-served.
 /// </summary>
 public sealed class FeedPhotoReader(NpgsqlDataSource dataSource) : IFeedPhotoReader
 {

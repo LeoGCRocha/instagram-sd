@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Instagram.IntegrationTests.Feeds;
 
 /// <summary>
-/// Written first (red): the use case behind GET /feed over real Postgres and Redis. The owner makes these pass.
+/// The use case behind GET /feed over real Postgres and Redis.
 /// Postgres is the truth; Redis holds rebuildable windows, so most cases seed Postgres and let the read path build Redis.
 /// </summary>
 public sealed class GetFeedTests : IClassFixture<PostgresFixture>, IClassFixture<RedisFixture>, IAsyncDisposable

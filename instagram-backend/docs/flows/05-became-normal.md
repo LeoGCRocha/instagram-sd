@@ -1,33 +1,34 @@
-# 05. Volta ao normal
+# 05. An account goes back to normal
 
-Espelho do 04, com histerese: famosa a partir de 10.000 seguidores, só volta abaixo de 9.000 (confirmado). A faixa entre os
-dois evita que uma conta perto do limite vire e desvire a cada follow, disparando um backfill completo a cada vez.
+Mirror of 04, with hysteresis: famous from 10,000 followers, back to normal only below 9,000. The band between them keeps an
+account near the threshold from flipping on every follow and triggering a full backfill each time.
+
+![Famous lifecycle](../diagrams/famous-lifecycle.svg)
 
 ```mermaid
 flowchart TD
-    U["Evento unfollow {A, B}<br/>(só unfollow baixa a contagem)"] --> V
-    V["UPDATE users SET is_famous = false<br/>+ INSERT outbox 'BecameNormal' {B}<br/>WHERE id = B AND is_famous AND follower_count < 9000<br/>(UM statement, depois de TryMarkFamousAsync devolver false)"]
-    V -->|1 linha| Q[SQS became-normal] --> W
-    V -->|0 linhas| N[nada: caso comum]
-    W["Consumidor: mensagem {B}<br/>SET famousFlag:B 0 ANTES de ler"] --> R{"B é famosa de novo<br/>no Postgres?"}
-    R -->|sim| X["não escreve nada"]
-    R -->|não| P["laço: página de seguidores de B (1000, keyset)"]
-    P --> S["SREM famousFollowing:{seguidor} B<br/>DEL feed:{seguidor}<br/>(dois pipelines de 1000 comandos)"]
-    S --> C{"página cheia?"}
-    C -->|sim| P
-    C -->|não| F["fim"]
+    U["Unfollow event {A, B}<br/>(only unfollow lowers the count)"] --> V
+    V["UPDATE users SET is_famous = false<br/>+ INSERT outbox 'BecameNormal' {B}<br/>WHERE id = B AND is_famous AND follower_count < 9000<br/>(ONE statement, after TryMarkFamousAsync returned false)"]
+    V -->|1 row| Q[SQS became-normal] --> W
+    V -->|0 rows| N[nothing: the common case]
+    W["Consumer: message {B}<br/>SET famousFlag:B 0 BEFORE reading"] --> R{"Is B famous again<br/>in Postgres?"}
+    R -->|yes| X["write nothing"]
+    R -->|no| P["loop: one page of B's followers (1000, keyset)"]
+    P --> S["SREM famousFollowing:{follower} B<br/>DEL feed:{follower}<br/>(two pipelines of 1000 commands)"]
+    S --> C{"full page?"}
+    C -->|yes| P
+    C -->|no| F["end"]
 ```
 
-## Decisões (implementado em 2026-12-15)
+## Decisions
 
-- **Feeds: apagar e reconstruir.** Depois da volta, os posts recentes de B estavam só em `famousPosts:B`, então nenhum
-  `feed:{seguidor}` os tem. Mesclar custaria uma escrita por seguidor, inclusive os inativos. Apagar custa um `DEL` por
-  seguidor, e só quem volta paga o rebuild (single-flight, a partir do Postgres). A histerese mantém a virada rara.
-  Ficar com a lacuna foi descartado.
-- **`famousFollowing` continua "construído".** `SREM` só tira B; o sentinela `_` fica, então o set não reconstrói à toa.
-- **Corrida entre virada e volta.** O consumidor consulta `users.is_famous` no Postgres (não o cache) antes de começar; se B voltou a ser
-  famosa, não escreve nada. A checagem não é atômica com as escritas: uma página pode escapar, e o TTL de
-  7 dias com o rebuild por usuário corrige. O backfill (04) ainda não faz a checagem inversa.
-- **Sem cadeia:** a volta só acontece abaixo de 9.000 seguidores, então uma mensagem percorre todas as páginas (~9 idas
-  e voltas ao Redis, em pipeline). Sem cursor na mensagem e sem fork; uma reentrega só refaz escritas idempotentes.
-- **Flag antes da 1a página**, pelo mesmo motivo do 04: um follow tratado a partir daí já segue o ramo normal.
+- **Feeds: delete and rebuild.** After the flip, B's recent posts lived only in `famousPosts:B`, so no `feed:{follower}` has
+  them. Merging would cost one write per follower, inactive ones included. Deleting costs one `DEL` per follower, and only
+  the ones who come back pay for a rebuild (single-flight, from Postgres). Hysteresis keeps the flip rare. Leaving the gap was rejected.
+- **`famousFollowing` stays "built".** `SREM` only removes B; the sentinel `_` stays, so the set does not rebuild for nothing.
+- **Race between flip and flip back.** The consumer checks `users.is_famous` in Postgres (not the cache) before starting; if B is
+  famous again it writes nothing. The check is not atomic with the writes, so a page can slip through; the 7-day TTL and the
+  per-user rebuild repair it. The backfill (04) does not make the mirror check.
+- **No chain.** The flip back only happens below 9,000 followers, so one message walks every page (about 9 pipelined Redis
+  round trips). No cursor in the message and no fork; a redelivery only repeats idempotent writes.
+- **Flag before the first page**, for the same reason as 04: a follow handled from then on already takes the normal branch.

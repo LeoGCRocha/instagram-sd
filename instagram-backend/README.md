@@ -8,16 +8,9 @@ Design target: 10M users, 1M DAU, peak ~30 uploads/s and ~600 feed reads/s.
 
 ## Architecture
 
-```text
-client ──POST /photos──▶ Api ──(pre-signed PUT)──▶ client ──PUT──▶ S3 ──ObjectCreated──▶ photo-uploaded queue
-                                                                                              │
-                      PhotoWorker: ConfirmPhotoUpload (conditional update + outbox row, ONE statement)
-                                                                                              │  OutboxRelay
-                                                                                              ▼
-                      FeedWorker: famous account? ── no ─▶ fan out to followers' Redis feeds (guarded writes)
-                                                  └─ yes ─▶ its own window only; readers merge at read time
-client ──GET /feed──▶ Api: Redis windows (personal + famous) merged ─▶ Postgres keyset for deep pages
-```
+![System overview](docs/diagrams/architecture.svg)
+
+Both paths in one line each: **write**, a photo goes client -> S3 -> SQS -> PhotoWorker (conditional update + outbox row in one statement) -> outbox relay -> FeedWorker, which fans out to followers' Redis feeds, or only fills its own window when the account is famous. **Read**, `GET /feed` merges the Redis windows and falls back to a Postgres keyset query whenever the merge cannot be trusted.
 
 | Host | Role |
 |---|---|
@@ -27,6 +20,21 @@ client ──GET /feed──▶ Api: Redis windows (personal + famous) merged �
 
 Libraries: `Domain` (no dependencies) <- `Application` (use cases, ports) <- `Infrastructure` (Postgres/EF/Dapper, Redis, SQS, S3).
 Decisions are in [`docs/adr`](docs/adr), flows in [`docs/flows`](docs/flows), working rules in [`AGENTS.md`](AGENTS.md).
+
+## Main flows
+
+| Flow | Diagram |
+|---|---|
+| Upload to feed: pre-signed PUT, confirm, outbox, fan-out or famous window | [photo-upload](docs/diagrams/photo-upload.svg) |
+| Reading the feed: Redis windows, merge check, Postgres fallback | [feed-read](docs/diagrams/feed-read.svg) |
+| Follow and the follow-changed handler | [follow](docs/diagrams/follow.svg) |
+| Famous lifecycle: 10,000 up, below 9,000 down, backfill and cleanup | [famous-lifecycle](docs/diagrams/famous-lifecycle.svg) |
+
+![From upload to feed](docs/diagrams/photo-upload.svg)
+
+![Reading the feed](docs/diagrams/feed-read.svg)
+
+The HTML sources next to each SVG open in any browser. Step-by-step notes are in [`docs/flows`](docs/flows).
 
 ## Run it
 
@@ -96,3 +104,20 @@ SQS into the workers ([ADR 0006](docs/adr/0006-trace-context-through-the-outbox.
 to export traces and metrics to any OpenTelemetry collector. Custom metrics (meter `Instagram`):
 `instagram.messages.handled`, `instagram.messages.duration`, `instagram.outbox.published`, `instagram.outbox.lag`,
 `instagram.feed.reads` (by `path`: redis, postgres, empty), `instagram.housekeeping.rows`.
+
+## Known limits
+
+Deliberate trade-offs of a study project, none of them hidden:
+
+- The outbox relay has head-of-line blocking: one unpublishable row blocks the ones after it and is retried forever. Delivery is at least once, and an event waits up to the 1 s poll interval before it leaves.
+- Lua scripts touch one key each, which suits a single Redis node; a cluster would need batches grouped by hash slot.
+- Raw SQL in the repositories and readers is not checked at compile time; the integration tests cover it.
+- The empty-feed marker (`feedEmpty`, 30 s) can hide a first photo for that long, except right after a follow.
+- A user following 500 famous accounts does not get a newer one until an older one goes.
+- Famous windows are fetched per account with `limit + 1` entries, so read volume grows with the famous accounts a user follows.
+- Idempotency keys are forgotten after 7 days. Content type is not verified against S3 (the event carries only the size).
+
+## Roadmap
+
+- A small disposable frontend: direct-to-S3 upload with the pre-signed URL, infinite scroll over the cursor, a user picker that sets `X-User-Id` (the bucket CORS already allows `http://localhost:5173` and `:3000`).
+- Benchmarks, not yet measured: `GET /feed` at ~600 reads/s for users following 10, 200 and 5,000 accounts (k6), `EXPLAIN (ANALYZE, BUFFERS)` on the feed and search queries at real volume, fan-out time against follower count, and outbox relay throughput across replicas.

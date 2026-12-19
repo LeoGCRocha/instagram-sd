@@ -1,38 +1,38 @@
-# Fluxos: follow, unfollow e contas famosas
+# Flows: follow, unfollow and famous accounts
 
-Base para implementar a etapa 3 e 4 do `TODO.md`. Cada arquivo descreve um fluxo; `❓` marca o que ainda está em aberto.
+One file per flow. The diagrams live in [`../diagrams`](../diagrams) (HTML source plus the SVG used here).
 
-| Arquivo | Fluxo | Estado |
+| File | Flow |
+|---|---|
+| [01-follow.md](01-follow.md) | `POST /users/{id}/follow` |
+| [02-unfollow.md](02-unfollow.md) | `POST /users/{id}/unfollow` |
+| [03-follow-changed-handler.md](03-follow-changed-handler.md) | consumer of the follow event (A's side and B's side) |
+| [04-became-famous.md](04-became-famous.md) | an account turns famous (paged backfill) |
+| [05-became-normal.md](05-became-normal.md) | an account goes back to normal |
+| [06-photo-published.md](06-photo-published.md) | a confirmed photo: fan-out or famous window |
+
+## Principles
+
+- **One SQL statement** makes the change, the `follower_count` update and the outbox row. `ON CONFLICT DO NOTHING`: repeating it changes nothing.
+- **The event notifies, the consumer recomputes.** The event carries ids only (`follower`, `following`, `kind`), never the count.
+- **Level-triggered handler.** It decides from the current `follower_count`, so duplicates and out-of-order delivery reach the same result.
+  No `SET NX EX`, no idempotency table.
+- **The flip is detected by a conditional `UPDATE`** (`WHERE is_famous = false`): only one worker gets a row back.
+  The same statement writes the flip event to the outbox (the `TryMarkUploadedAsync` pattern).
+- **Source of truth: `users.is_famous`** in Postgres. `famousFlag:{id}` in Redis is a cache (1-day TTL as a safety net).
+- **Redis effects always happen after the commit**, done by a consumer, never by the API.
+
+## Redis keys
+
+| Key | Type | Role |
 |---|---|---|
-| [01-follow.md](01-follow.md) | `POST /users/{id}/follow` | decidido |
-| [02-unfollow.md](02-unfollow.md) | `POST /users/{id}/unfollow` | decidido |
-| [03-follow-changed-handler.md](03-follow-changed-handler.md) | consumidor do evento de follow (lado de A e de B) | decidido |
-| [04-became-famous.md](04-became-famous.md) | virada para famosa (backfill paginado) | 2 perguntas abertas |
-| [05-became-normal.md](05-became-normal.md) | volta ao normal | aberto |
-| [06-photo-published.md](06-photo-published.md) | foto confirmada: fan-out ou janela famosa | decidido (já existe em parte) |
+| `feed:{userId}` | ZSET | personal feed, up to 50 items, 7-day TTL renewed on read |
+| `feedEmpty:{userId}` | string | empty-feed marker, 30 s |
+| `famousFollowing:{userId}` | SET | famous accounts the user follows (sentinel member `_` marks it as built) |
+| `famousPosts:{accountId}` | ZSET | a famous account's post window, 24 h TTL |
+| `famousFlag:{accountId}` | string | cache of `users.is_famous`, 1-day TTL |
 
-## Princípios decididos
+## Accepted limits
 
-- **Uma operação SQL** faz a mudança, o `follower_count` e a linha do outbox. `ON CONFLICT DO NOTHING`: repetir não muda nada.
-- **Evento avisa, consumidor recalcula.** O evento leva só os ids (`follower`, `following`, `kind`), nunca a contagem.
-- **Handler level-triggered.** Decide pelo `follower_count` atual, então duplicados e fora de ordem chegam ao mesmo resultado.
-  Sem `SET NX EX` e sem tabela de idempotência.
-- **Virada detectada por `UPDATE` condicional** (`WHERE is_famous = false`): só um worker recebe 1 linha.
-  O mesmo statement grava o evento da virada no outbox (padrão do `TryMarkUploadedAsync`).
-- **Fonte da verdade: `users.is_famous`** no Postgres. `famousFlag:{id}` no Redis é cache (TTL 1 dia como rede de segurança).
-- **Efeitos no Redis sempre depois do commit**, feitos por um consumidor, nunca pela API.
-
-## Chaves Redis envolvidas
-
-| Chave | Tipo | Papel |
-|---|---|---|
-| `feed:{userId}` | ZSET | feed pessoal, até 50 itens, TTL 7 dias renovado na leitura |
-| `feedEmpty:{userId}` | string | marcador de feed vazio, 30 s |
-| `famousFollowing:{userId}` | SET | contas famosas que o usuário segue |
-| `famousPosts:{accountId}` | ZSET | janela de posts da conta famosa, TTL 24 h |
-| `famousFlag:{accountId}` | string | cache de `users.is_famous`, TTL 1 dia |
-
-## Limites aceitos
-
-- Unfollow de conta normal: uma foto de B pode reaparecer uma vez se um fan-out estiver em andamento.
-- `UPDATE follower_count` numa celebridade serializa na mesma linha. Medir na etapa 6; contador fatiado se precisar.
+- Unfollowing a normal account: one of B's photos can reappear once if a fan-out is in flight.
+- `UPDATE follower_count` on a celebrity serializes on one row. A sharded counter is the way out if it ever shows up in measurements.
